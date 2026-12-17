@@ -1,0 +1,17 @@
+{
+  "name": "auth0-demo-core",
+  "version": "0.1.0",
+  "type": "module",
+  "private": true,
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "scripts": {
+    "test": "vitest run --passWithNoTests"
+  },
+  "dependencies": {
+    "auth0": "^7.8.0",
+    "chalk": "^4.1.2",
+    "dotenv": "^17.4.2",
+    "zod": "^4.4.3"
+  }
+}

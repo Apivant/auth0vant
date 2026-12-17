@@ -1,0 +1,12 @@
+export { registerInitCommand } from "./commands/init.js";
+export { registerCloneCommand } from "./commands/clone.js";
+export { registerValidateCommand } from "./commands/validate.js";
+export { registerValidateListCommand } from "./commands/validateList.js";
+export { registerPullCommand } from "./commands/pull.js";
+export { registerGenerateCommand } from "./commands/generate.js";
+export { registerPushCommand } from "./commands/push.js";
+export { registerReportCommand } from "./commands/report.js";
+export { registerWatchCommand } from "./commands/watch.js";
+export { registerFixCommand } from "./commands/fix.js";
+export { registerDeleteCommand } from "./commands/delete.js";
+export { registerTokenCommand } from "./commands/token.js";

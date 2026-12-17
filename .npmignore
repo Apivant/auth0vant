@@ -1,0 +1,12 @@
+# Published-package exclusions, kept independent of .gitignore - see tools/check-pack-complete.ts
+# for why: an unanchored .gitignore entry for a top-level output directory (tenants/, reports/)
+# once matched a same-named directory nested in source and silently dropped it from the npm
+# package.
+
+/tenants
+/reports
+.env
+.management-token.json
+tools/openapi/.cache
+aid-config-demo.code-workspace
+.claude/settings.local.json

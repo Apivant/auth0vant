@@ -1,0 +1,13 @@
+node_modules
+.claude/settings.local.json
+aid-config-demo.code-workspace
+.management-token.json
+.env
+tools/openapi/.cache
+/tenants
+/reports
+
+auth0vant
+auth0-deploy-cli
+auth0-checkmate
+

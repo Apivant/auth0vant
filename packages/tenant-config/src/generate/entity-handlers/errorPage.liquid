@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Error</title>
+  <style>
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      max-width: 600px;
+      margin: 4rem auto;
+      padding: 0 1rem;
+      color: #1a1a1a;
+    }
+    h1 { font-size: 1.4rem; margin-bottom: 0.25rem; }
+    dl { display: grid; grid-template-columns: max-content 1fr; gap: 0.25rem 1rem; margin-top: 1.5rem; }
+    dt { font-weight: 600; color: #555; }
+    dd { margin: 0; }
+  </style>
+</head>
+<body>
+  <h1>Something went wrong</h1>
+  <dl>
+    {% if error %}<dt>Error</dt><dd>{{ error | escape }}</dd>{% endif %}
+    {% if error_description %}<dt>Description</dt><dd>{{ error_description | escape }}</dd>{% endif %}
+    {% if tracking %}<dt>Tracking ID</dt><dd>{{ tracking | escape }}</dd>{% endif %}
+    {% if client_id %}<dt>Client ID</dt><dd>{{ client_id | escape }}</dd>{% endif %}
+    {% if connection %}<dt>Connection</dt><dd>{{ connection | escape }}</dd>{% endif %}
+  </dl>
+</body>
+</html>
