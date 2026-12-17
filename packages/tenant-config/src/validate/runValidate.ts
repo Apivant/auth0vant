@@ -41,21 +41,42 @@ export interface ValidateOptions {
   csv?: string;
 }
 
+// Every entity watch/pull/push can target (entityRegistry.ts's own ENTITY_REGISTRY), plus
+// "event-streams" - a legacy, validate-only entity that predates the generic entityRegistry-driven
+// pull/push system and has no registry entry of its own (see reconcileTriggerBindings.ts). Only
+// about half of these have a dedicated branch below with real checks (clients, actions,
+// action-modules, attack-protection, custom-domains, database-connections, email-templates,
+// event-streams, pages, resource-servers, settings) - every other name here (grants, connections,
+// branding, branding-ulp, email-provider, mfa, phone-provider, phone-templates, prompts-partials,
+// prompts-text, triggers) is a known, intentional gap with no checks yet (see "agents/plans/012 Add
+// APIs (resource servers) and grants.md"), so it falls through loadAndValidate's final `return []`
+// below - still selectable and still reports "No issues found" rather than refusing to run at all.
 const SUPPORTED_ENTITIES = [
   "clients",
   "actions",
   "action-modules",
   "attack-protection",
+  "branding",
+  "branding-ulp",
+  "connections",
   "custom-domains",
   "database-connections",
+  "email-provider",
   "email-templates",
   "event-streams",
   "flow-vault-connections",
   "flows",
   "forms",
+  "grants",
+  "mfa",
   "pages",
+  "phone-provider",
+  "phone-templates",
+  "prompts-partials",
+  "prompts-text",
   "resource-servers",
   "settings",
+  "triggers",
 ] as const;
 type SupportedEntity = (typeof SUPPORTED_ENTITIES)[number];
 
@@ -104,6 +125,17 @@ function getEntityFiles(tenantDir: string, entity: SupportedEntity): string[] {
     return readdirSync(dir, { withFileTypes: true })
       .filter((entry) => entry.isDirectory())
       .map((entry) => join(entry.name, "metadata.json"));
+  }
+
+  if (entity === "prompts-partials") {
+    // nestedCodeFields entity, not a singleton - each prompt's own Liquid partials live nested
+    // under their own <prompt-name>/ subdirectory (entityRegistry.ts's own nestedCodeFields doc
+    // comment), not as flat <name>.json files directly in this directory. No dedicated validate
+    // branch reads these further below, so this is only ever used to detect whether any local
+    // records exist at all.
+    return readdirSync(dir, { withFileTypes: true })
+      .filter((entry) => entry.isDirectory())
+      .map((entry) => entry.name);
   }
 
   return readdirSync(dir).filter((f) => f.endsWith(".json"));
