@@ -58,6 +58,25 @@ describe("listPromptPartialsRecords", () => {
     );
   });
 
+  it("never fires more than a handful of GETs at once, even across all 10 prompts", async () => {
+    let active = 0;
+    let maxActive = 0;
+    const api = fakeApi({
+      get: async () => {
+        active += 1;
+        maxActive = Math.max(maxActive, active);
+        await new Promise((resolve) => setTimeout(resolve, 1));
+        active -= 1;
+        return { login: {} };
+      },
+    });
+
+    const records = await listPromptPartialsRecords(api);
+
+    expect(records).toHaveLength(10);
+    expect(maxActive).toBeLessThanOrEqual(5);
+  });
+
   it("skips a prompt that answers 200 with nothing configured (not just a 404)", async () => {
     const api = fakeApi({
       get: async (id) => (id === "passkeys" ? {} : { login: {} }),

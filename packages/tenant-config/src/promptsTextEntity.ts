@@ -1,8 +1,9 @@
 import { strict as assert } from "node:assert";
+import { ManagementApiError, debugLog } from "auth0vant/packages/core/src/index.js";
 import {
-  ManagementApiError,
-  debugLog,
-} from "auth0vant/packages/core/src/index.js";
+  DEFAULT_CONCURRENCY_LIMIT,
+  mapWithConcurrency,
+} from "auth0vant/packages/core/src/management-api/concurrency.js";
 import type { PromptCustomTextByScreen } from "auth0vant/packages/core/src/management-api/prompts-custom-text/index.js";
 import type { Auth0ManagementApiClient } from "./entityRegistry.js";
 
@@ -147,9 +148,13 @@ export async function fetchConfiguredPromptsTextRecord(
 }
 
 // One record per (prompt, language) pair that actually has custom text configured - what
-// pullEntity.ts's bulk pull calls for the "prompts-text" entity. Fetched in parallel, same
-// "synthesize list from parallel gets" pattern as mfaEntity.ts/promptPartialsEntity.ts, just
-// two-dimensional (every prompt x every enabled locale) instead of one.
+// pullEntity.ts's bulk pull calls for the "prompts-text" entity. Same "synthesize list from
+// independent gets" pattern as mfaEntity.ts/promptPartialsEntity.ts, just two-dimensional (every
+// prompt x every enabled locale) instead of one - which can add up to well over a hundred pairs on
+// a tenant with several locales enabled, so this is bounded to DEFAULT_CONCURRENCY_LIMIT at a time
+// rather than firing every pair at once (see concurrency.ts's own comment on why an unbounded
+// burst is worse than it sounds - this is the single largest fan-out in this project, confirmed
+// against a real tenant 2026-12-17 to need the same bound every smaller one just got).
 export async function listPromptsTextRecords(
   api: Auth0ManagementApiClient
 ): Promise<Record<string, unknown>[]> {
@@ -158,10 +163,10 @@ export async function listPromptsTextRecords(
     languages.map((language) => ({ prompt, language }))
   );
 
-  const results = await Promise.all(
-    pairs.map(({ prompt, language }) =>
-      fetchConfiguredPromptsTextRecord(api, prompt, language)
-    )
+  const results = await mapWithConcurrency(
+    pairs,
+    DEFAULT_CONCURRENCY_LIMIT,
+    ({ prompt, language }) => fetchConfiguredPromptsTextRecord(api, prompt, language)
   );
   return results.filter((record): record is Record<string, unknown> => record !== null);
 }

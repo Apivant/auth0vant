@@ -65,6 +65,19 @@ const fakePartialsEntity: EntityDefinition = {
   fileName: (record) => String(record.id),
 };
 
+const fakeDatabaseConnectionEntity: EntityDefinition = {
+  name: "database-connections",
+  displayName: "Database Connections",
+  list: async () => [],
+  get: async () => ({}),
+  create: async () => ({}),
+  update: async () => ({}),
+  delete: async () => {},
+  identifierField: "id",
+  codeMapPath: ["options", "customScripts"],
+  fileName: (record) => String(record.name),
+};
+
 describe("writeEntityRecord", () => {
   let dir: string;
 
@@ -466,6 +479,134 @@ describe("nestedCodeFields sidecar round-trip", () => {
     expect(await readEntityRecord(dir, fakePartialsEntity, "login")).toEqual({
       id: "login",
       login: { "form-content-end": "{{ real }}" },
+    });
+  });
+});
+
+describe("codeMapPath sidecar round-trip", () => {
+  let dir: string;
+
+  afterEach(async () => {
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  it("writes each customScripts entry to its own sidecar, replacing it with a record-relative path", async () => {
+    dir = await mkdtemp(join(tmpdir(), "local-files-test-"));
+
+    const filePath = await writeEntityRecord(dir, fakeDatabaseConnectionEntity, {
+      id: "con_1",
+      name: "my-database",
+      strategy: "auth0",
+      options: {
+        customScripts: {
+          login: "function login(email, password, callback) {}",
+          create: "function create(user, callback) {}",
+        },
+      },
+    });
+
+    expect(filePath).toBe(
+      join(dir, "database-connections", "my-database", "metadata.json")
+    );
+    const written = JSON.parse(await readFile(filePath, "utf-8"));
+    expect(written).toEqual({
+      id: "con_1",
+      name: "my-database",
+      strategy: "auth0",
+      options: { customScripts: { login: "./login.js", create: "./create.js" } },
+    });
+    expect(
+      await readFile(
+        join(dir, "database-connections", "my-database", "login.js"),
+        "utf-8"
+      )
+    ).toBe("function login(email, password, callback) {}");
+  });
+
+  it("leaves a record with no customScripts untouched, beyond the usual directory layout", async () => {
+    dir = await mkdtemp(join(tmpdir(), "local-files-test-"));
+
+    const filePath = await writeEntityRecord(dir, fakeDatabaseConnectionEntity, {
+      id: "con_1",
+      name: "my-database",
+      strategy: "auth0",
+      options: { passwordPolicy: "good" },
+    });
+
+    const written = JSON.parse(await readFile(filePath, "utf-8"));
+    expect(written).toEqual({
+      id: "con_1",
+      name: "my-database",
+      strategy: "auth0",
+      options: { passwordPolicy: "good" },
+    });
+  });
+
+  it("round-trips through write then read back to the original inline scripts", async () => {
+    dir = await mkdtemp(join(tmpdir(), "local-files-test-"));
+
+    await writeEntityRecord(dir, fakeDatabaseConnectionEntity, {
+      id: "con_1",
+      name: "my-database",
+      strategy: "auth0",
+      options: { customScripts: { login: "function login() {}" } },
+    });
+
+    expect(
+      await readEntityRecord(dir, fakeDatabaseConnectionEntity, "my-database")
+    ).toEqual({
+      id: "con_1",
+      name: "my-database",
+      strategy: "auth0",
+      options: { customScripts: { login: "function login() {}" } },
+    });
+  });
+
+  it("reads a script path relative to the record's own current directory, not a stale stored one", async () => {
+    dir = await mkdtemp(join(tmpdir(), "local-files-test-"));
+    await mkdir(join(dir, "database-connections", "renamed-database"), {
+      recursive: true,
+    });
+    await writeFile(
+      join(dir, "database-connections", "renamed-database", "metadata.json"),
+      JSON.stringify({
+        id: "con_1",
+        name: "renamed-database",
+        options: { customScripts: { login: "./login.js" } },
+      })
+    );
+    await writeFile(
+      join(dir, "database-connections", "renamed-database", "login.js"),
+      "function login() {}"
+    );
+
+    expect(
+      await readEntityRecord(dir, fakeDatabaseConnectionEntity, "renamed-database")
+    ).toEqual({
+      id: "con_1",
+      name: "renamed-database",
+      options: { customScripts: { login: "function login() {}" } },
+    });
+  });
+
+  it("leaves a non-path customScripts value as-is on read, e.g. hand-authored inline content", async () => {
+    dir = await mkdtemp(join(tmpdir(), "local-files-test-"));
+    await mkdir(join(dir, "database-connections", "my-database"), { recursive: true });
+    await writeFile(
+      join(dir, "database-connections", "my-database", "metadata.json"),
+      JSON.stringify({
+        id: "con_1",
+        name: "my-database",
+        options: { customScripts: { login: "function login() { /* inline */ }" } },
+      })
+    );
+
+    expect(
+      await readEntityRecord(dir, fakeDatabaseConnectionEntity, "my-database")
+    ).toEqual({
+      id: "con_1",
+      name: "my-database",
+      options: { customScripts: { login: "function login() { /* inline */ }" } },
     });
   });
 });

@@ -19,6 +19,10 @@ import type {
   CreateClientGrantParams,
   UpdateClientGrantParams,
 } from "auth0vant/packages/core/src/management-api/client-grants/index.js";
+import type {
+  CreateConnectionParams,
+  UpdateConnectionParams,
+} from "auth0vant/packages/core/src/management-api/connections/index.js";
 import {
   createFlowVaultConnectionRecord,
   updateFlowVaultConnectionRecord,
@@ -47,6 +51,11 @@ import type {
   UpdatePhoneTemplateParams,
 } from "auth0vant/packages/core/src/management-api/phone-templates/index.js";
 import { applyAppUrlsToClient, resolveBaseUrl } from "./clientUrls.js";
+import {
+  getConnectionRecord,
+  listConnectionsByStrategy,
+  publishEnabledClients,
+} from "./connectionsEntity.js";
 import { resolveActionModuleReferences } from "./resolveActionModuleReferences.js";
 import { removeTenantUnwritableFlags } from "./settingsFlagsConfig.js";
 import { applyErrorPageMode } from "./errorPageUrlResolver.js";
@@ -209,6 +218,22 @@ export interface EntityDefinition {
   // "login/form-content-end.liquid") - see localEntityFiles.ts's writeNestedCodeFields/
   // readNestedCodeFieldsTree. Mutually exclusive with codeField.
   nestedCodeFields?: boolean;
+  // Optional: a dotted path (e.g. ["options", "customScripts"]) to a sub-object whose own
+  // string-valued entries are each real inline source - one file per entry - while every other
+  // field in the record stays ordinary, flat JSON. Set for "database-connections"
+  // (options.customScripts: get_user/create/verify/login/change_password/delete/change_email/
+  // change_username/change_phone_number). Differs from both codeField (the whole field is one
+  // string) and nestedCodeFields (the *entire* record, recursively, is nothing but inline source,
+  // with no stored path breadcrumbs) - this is for a record that's mostly ordinary config plus one
+  // named map of code strings. Written out as sibling sidecar files next to metadata.json
+  // (<entity.name>/<baseFileName>/<key><codeFileExtension>), with an explicit, record-directory-
+  // relative path ("./<key><ext>") stored back in the sub-object's own place - matching
+  // auth0-deploy-cli's own databases.ts customScripts convention exactly (a path relative to the
+  // connection's own folder, not tenantDir), which is also what
+  // validate/entity-handlers/databases/index.ts's pre-existing runValidate.ts branch already
+  // expects to read back (built before this entity existed). See localEntityFiles.ts's
+  // writeCodeMapFields/readCodeMapFields. Mutually exclusive with codeField/nestedCodeFields.
+  codeMapPath?: readonly string[];
   // Optional: true when a record carries a `secrets[]` array whose `value` is write-only - the
   // Management API echoes back `{ name, updated_at }` on create/update, never `value`. Set for
   // actions/action-modules so pushEntity.ts's restoreSecretsValues knows to re-merge each local
@@ -378,6 +403,73 @@ export const ENTITY_REGISTRY: EntityDefinition[] = [
       `${sanitizeForFileName(String(record.audience))}-${sanitizeForFileName(
         String(record.client_id ?? record.default_for)
       )}`,
+  },
+  {
+    // Shares one underlying resource (and one management-api module,
+    // management-api/connections/) with "database-connections" below - split by strategy so each
+    // gets its own local directory/file shape, matching auth0-deploy-cli's own
+    // connections.ts/databases.ts split. See management-api/connections/README.md and
+    // agents/plans/024 Add connections entity.md for why.
+    name: "connections",
+    displayName: "Connections",
+    list: (api) => listConnectionsByStrategy(api, (strategy) => strategy !== "auth0"),
+    get: (api, id) => getConnectionRecord(api, id),
+    // Cast goes through `unknown` first - CreateConnectionRequestContent/
+    // UpdateConnectionRequestContent have no catch-all index signature, so TS won't allow a
+    // direct Record<string, unknown> cast. Same reasoning as custom-domains/resource-servers
+    // above.
+    create: (api, body) =>
+      api.connections.create(
+        body as unknown as CreateConnectionParams
+      ) as unknown as Promise<Record<string, unknown>>,
+    update: (api, id, body) =>
+      api.connections.update(
+        id,
+        body as unknown as UpdateConnectionParams
+      ) as unknown as Promise<Record<string, unknown>>,
+    delete: (api, id) => api.connections.delete(id),
+    // enabled_clients is handled exclusively through the dedicated, non-deprecated
+    // /connections/{id}/clients endpoint (see connectionsEntity.ts's publishEnabledClients) -
+    // create/update above never send it (stripped in create-connection.ts/update-connection.ts),
+    // so this is the one place it actually gets synced to the tenant.
+    publishAfterWrite: (api, id, record) => publishEnabledClients(api, id, record),
+    identifierField: "id",
+    // A connection's name is already filesystem-safe - the API itself only allows alphanumerics
+    // and "-" (confirmed against CreateConnectionRequestContent's own doc comment), same as
+    // clients' own fileName.
+    fileName: (record) => String(record.name),
+  },
+  {
+    // The other half of the "connections" split above - strategy: "auth0" only. Its own local
+    // directory/file shape (database.json... now metadata.json, see runValidate.ts's own history -
+    // plus one sidecar .js file per configured custom script) matches what
+    // validate/entity-handlers/databases/index.ts's pre-existing runValidate.ts branch already
+    // expects, built ahead of this entity existing. See management-api/connections/README.md and
+    // agents/plans/024 Add connections entity.md for why this is a separate entity rather than one
+    // "connections" entity branching internally by strategy.
+    name: "database-connections",
+    displayName: "Database Connections",
+    list: (api) => listConnectionsByStrategy(api, (strategy) => strategy === "auth0"),
+    get: (api, id) => getConnectionRecord(api, id),
+    create: (api, body) =>
+      api.connections.create(
+        body as unknown as CreateConnectionParams
+      ) as unknown as Promise<Record<string, unknown>>,
+    update: (api, id, body) =>
+      api.connections.update(
+        id,
+        body as unknown as UpdateConnectionParams
+      ) as unknown as Promise<Record<string, unknown>>,
+    delete: (api, id) => api.connections.delete(id),
+    // See "connections"' own comment above - same reasoning, same dedicated endpoint.
+    publishAfterWrite: (api, id, record) => publishEnabledClients(api, id, record),
+    identifierField: "id",
+    // options.customScripts holds real inline source (get_user/create/verify/login/
+    // change_password/delete/change_email/change_username/change_phone_number) - see
+    // entityRegistry.ts's own codeMapPath doc comment and localEntityFiles.ts's
+    // writeCodeMapFields/readCodeMapFields.
+    codeMapPath: ["options", "customScripts"],
+    fileName: (record) => String(record.name),
   },
   {
     name: "action-modules",

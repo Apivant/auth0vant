@@ -1,8 +1,9 @@
 import { strict as assert } from "node:assert";
+import { ManagementApiError, debugLog } from "auth0vant/packages/core/src/index.js";
 import {
-  ManagementApiError,
-  debugLog,
-} from "auth0vant/packages/core/src/index.js";
+  DEFAULT_CONCURRENCY_LIMIT,
+  mapWithConcurrency,
+} from "auth0vant/packages/core/src/management-api/concurrency.js";
 import type {
   CreateEmailTemplateParams,
   UpdateEmailTemplateParams,
@@ -91,13 +92,16 @@ async function fetchEmailTemplateRecord(
 }
 
 // One record per template name that's actually configured - what pullEntity.ts's bulk pull calls
-// for the "email-templates" entity. Fetched in parallel since these are independent GET calls with
-// no relationship to each other.
+// for the "email-templates" entity. These are independent GET calls with no relationship to each
+// other, but bounded to DEFAULT_CONCURRENCY_LIMIT at a time rather than all at once - see
+// concurrency.ts's own comment on why an unbounded burst is worse than it sounds.
 export async function listEmailTemplateRecords(
   api: Auth0ManagementApiClient
 ): Promise<Record<string, unknown>[]> {
-  const results = await Promise.all(
-    EMAIL_TEMPLATE_NAMES.map(async (id) => {
+  const results = await mapWithConcurrency(
+    EMAIL_TEMPLATE_NAMES,
+    DEFAULT_CONCURRENCY_LIMIT,
+    async (id) => {
       try {
         return await fetchEmailTemplateRecord(api, id);
       } catch (err) {
@@ -109,7 +113,7 @@ export async function listEmailTemplateRecords(
         }
         throw err;
       }
-    })
+    }
   );
   return results.filter((record): record is Record<string, unknown> => record !== null);
 }

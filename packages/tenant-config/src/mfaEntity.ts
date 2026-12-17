@@ -1,8 +1,9 @@
 import { strict as assert } from "node:assert";
+import { ManagementApiError, debugLog } from "auth0vant/packages/core/src/index.js";
 import {
-  ManagementApiError,
-  debugLog,
-} from "auth0vant/packages/core/src/index.js";
+  DEFAULT_CONCURRENCY_LIMIT,
+  mapWithConcurrency,
+} from "auth0vant/packages/core/src/management-api/concurrency.js";
 import type { Auth0ManagementApiClient } from "./entityRegistry.js";
 
 // Auth0's Guardian/MFA config is really ~10 independent GET/PUT endpoints (settings, policies,
@@ -80,13 +81,16 @@ function isUnconfiguredMfaError(err: unknown): boolean {
 }
 
 // One record per sub-resource this tenant actually has configured - what pullEntity.ts's bulk pull
-// calls for the "mfa" entity. Fetched in parallel since these are independent GET calls with no
-// relationship to each other.
+// calls for the "mfa" entity. These are independent GET calls with no relationship to each other,
+// but bounded to DEFAULT_CONCURRENCY_LIMIT at a time rather than all at once - see concurrency.ts's
+// own comment on why an unbounded burst is worse than it sounds.
 export async function listMfaRecords(
   api: Auth0ManagementApiClient
 ): Promise<Record<string, unknown>[]> {
-  const results = await Promise.all(
-    MFA_RECORD_IDS.map(async (id) => {
+  const results = await mapWithConcurrency(
+    MFA_RECORD_IDS,
+    DEFAULT_CONCURRENCY_LIMIT,
+    async (id) => {
       try {
         return await fetchMfaRecord(api, id);
       } catch (err) {
@@ -96,7 +100,7 @@ export async function listMfaRecords(
         }
         throw err;
       }
-    })
+    }
   );
   return results.filter((record): record is Record<string, unknown> => record !== null);
 }
@@ -146,12 +150,10 @@ export async function updateMfaRecord(
       };
     case "factors": {
       const factors = fields.factors as { name: string; enabled: boolean }[];
-      await Promise.all(
-        factors.map((factor) =>
-          api.mfaFactors.update(
-            factor.name as Parameters<typeof api.mfaFactors.update>[0],
-            { enabled: factor.enabled }
-          )
+      await mapWithConcurrency(factors, DEFAULT_CONCURRENCY_LIMIT, (factor) =>
+        api.mfaFactors.update(
+          factor.name as Parameters<typeof api.mfaFactors.update>[0],
+          { enabled: factor.enabled }
         )
       );
       return fetchMfaRecord(api, "factors");

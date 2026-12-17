@@ -1,8 +1,9 @@
 import { strict as assert } from "node:assert";
+import { ManagementApiError, debugLog } from "auth0vant/packages/core/src/index.js";
 import {
-  ManagementApiError,
-  debugLog,
-} from "auth0vant/packages/core/src/index.js";
+  DEFAULT_CONCURRENCY_LIMIT,
+  mapWithConcurrency,
+} from "auth0vant/packages/core/src/management-api/concurrency.js";
 import type { PromptPartialsScreens } from "auth0vant/packages/core/src/management-api/prompts-partials/index.js";
 import type { Auth0ManagementApiClient } from "./entityRegistry.js";
 
@@ -53,13 +54,18 @@ function isUnconfiguredPartialsRecord(record: Record<string, unknown>): boolean 
 }
 
 // One record per prompt that actually has partials configured - what pullEntity.ts's bulk pull
-// calls for the "prompts-partials" entity. Fetched in parallel since these are independent GET
-// calls with no relationship to each other.
+// calls for the "prompts-partials" entity. These are independent GET calls with no relationship
+// to each other, but bounded to DEFAULT_CONCURRENCY_LIMIT at a time rather than all 10 at once -
+// confirmed against a real tenant (2026-12-17) that firing all 10 simultaneously can exhaust
+// every one's own retry budget together under sustained rate limiting (see concurrency.ts's own
+// comment on why an unbounded burst is worse than it sounds).
 export async function listPromptPartialsRecords(
   api: Auth0ManagementApiClient
 ): Promise<Record<string, unknown>[]> {
-  const results = await Promise.all(
-    PROMPT_PARTIAL_NAMES.map(async (id) => {
+  const results = await mapWithConcurrency(
+    PROMPT_PARTIAL_NAMES,
+    DEFAULT_CONCURRENCY_LIMIT,
+    async (id) => {
       try {
         const record = await fetchPromptPartialsRecord(api, id);
         if (isUnconfiguredPartialsRecord(record)) {
@@ -76,7 +82,7 @@ export async function listPromptPartialsRecords(
         }
         throw err;
       }
-    })
+    }
   );
   return results.filter((record): record is Record<string, unknown> => record !== null);
 }

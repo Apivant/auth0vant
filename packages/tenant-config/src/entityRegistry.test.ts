@@ -13,7 +13,7 @@ describe("findEntityDefinition", () => {
   });
 
   it("returns undefined for an unregistered entity name", () => {
-    expect(findEntityDefinition("connections")).toBeUndefined();
+    expect(findEntityDefinition("not-a-real-entity")).toBeUndefined();
   });
 });
 
@@ -133,6 +133,145 @@ describe("resource-servers", () => {
 
     await entity.delete!(api, "rs_1");
     expect(del).toHaveBeenCalledWith("rs_1");
+  });
+});
+
+describe("connections", () => {
+  const entity = findEntityDefinition("connections")!;
+
+  it("is registered as a non-singleton collection, identified by id", () => {
+    expect(entity.isSingleton).toBeUndefined();
+    expect(entity.identifierField).toBe("id");
+    expect(entity.create).toBeDefined();
+    expect(entity.delete).toBeDefined();
+  });
+
+  it("names its file after the record's own name", () => {
+    expect(entity.fileName({ name: "my-database" })).toBe("my-database");
+  });
+
+  // Full enabled_clients merge/diff behavior is connectionsEntity.ts's own job, tested in
+  // connectionsEntity.test.ts - these just confirm this entity is wired to it.
+  it("list() keeps only non-database connections, delegating to connectionsEntity's own listConnectionsByStrategy", async () => {
+    const list = vi.fn().mockResolvedValue([
+      { id: "con_1", strategy: "auth0" },
+      { id: "con_2", strategy: "google-oauth2" },
+    ]);
+    const get = vi.fn().mockResolvedValue({ id: "con_2", strategy: "google-oauth2" });
+    const getEnabledClients = vi.fn().mockResolvedValue([]);
+    const api = {
+      connections: { list, get, getEnabledClients },
+    } as unknown as Auth0ManagementApiClient;
+
+    await expect(entity.list!(api)).resolves.toEqual([
+      { id: "con_2", strategy: "google-oauth2", enabled_clients: [] },
+    ]);
+    expect(get).toHaveBeenCalledWith("con_2");
+  });
+
+  it("get/create/update/delete all delegate straight to api.connections", async () => {
+    const get = vi.fn().mockResolvedValue({ id: "con_1" });
+    const getEnabledClients = vi.fn().mockResolvedValue([]);
+    const create = vi.fn().mockResolvedValue({ id: "con_1" });
+    const update = vi.fn().mockResolvedValue({ id: "con_1" });
+    const del = vi.fn().mockResolvedValue(undefined);
+    const api = {
+      connections: { get, getEnabledClients, create, update, delete: del },
+    } as unknown as Auth0ManagementApiClient;
+
+    await entity.get(api, "con_1");
+    expect(get).toHaveBeenCalledWith("con_1");
+
+    await entity.create!(api, { name: "my-social", strategy: "google-oauth2" });
+    expect(create).toHaveBeenCalledWith({ name: "my-social", strategy: "google-oauth2" });
+
+    await entity.update!(api, "con_1", { display_name: "My Social" });
+    expect(update).toHaveBeenCalledWith("con_1", { display_name: "My Social" });
+
+    await entity.delete!(api, "con_1");
+    expect(del).toHaveBeenCalledWith("con_1");
+  });
+
+  it("publishAfterWrite syncs enabled_clients via the dedicated endpoint, not create/update", async () => {
+    const getEnabledClients = vi.fn().mockResolvedValue([]);
+    const updateEnabledClients = vi.fn().mockResolvedValue(undefined);
+    const api = {
+      connections: { getEnabledClients, updateEnabledClients },
+    } as unknown as Auth0ManagementApiClient;
+
+    await expect(
+      entity.publishAfterWrite!(api, "con_1", { enabled_clients: ["cl_1"] })
+    ).resolves.toEqual({ enabled_clients: ["cl_1"] });
+    expect(updateEnabledClients).toHaveBeenCalledWith("con_1", [
+      { client_id: "cl_1", status: true },
+    ]);
+  });
+});
+
+describe("database-connections", () => {
+  const entity = findEntityDefinition("database-connections")!;
+
+  it("is registered as a non-singleton collection, identified by id, with customScripts as a code map", () => {
+    expect(entity.isSingleton).toBeUndefined();
+    expect(entity.identifierField).toBe("id");
+    expect(entity.create).toBeDefined();
+    expect(entity.delete).toBeDefined();
+    expect(entity.codeMapPath).toEqual(["options", "customScripts"]);
+  });
+
+  it("names its file after the record's own name", () => {
+    expect(entity.fileName({ name: "my-database" })).toBe("my-database");
+  });
+
+  // Full enabled_clients merge/diff behavior is connectionsEntity.ts's own job, tested in
+  // connectionsEntity.test.ts - these just confirm this entity is wired to it.
+  it("list() keeps only database (strategy: auth0) connections, delegating to connectionsEntity's own listConnectionsByStrategy", async () => {
+    const list = vi.fn().mockResolvedValue([
+      { id: "con_1", strategy: "auth0" },
+      { id: "con_2", strategy: "google-oauth2" },
+    ]);
+    const get = vi.fn().mockResolvedValue({
+      id: "con_1",
+      strategy: "auth0",
+      options: { customScripts: { login: "function login() {}" } },
+    });
+    const getEnabledClients = vi.fn().mockResolvedValue([]);
+    const api = {
+      connections: { list, get, getEnabledClients },
+    } as unknown as Auth0ManagementApiClient;
+
+    await expect(entity.list!(api)).resolves.toEqual([
+      {
+        id: "con_1",
+        strategy: "auth0",
+        options: { customScripts: { login: "function login() {}" } },
+        enabled_clients: [],
+      },
+    ]);
+    expect(get).toHaveBeenCalledWith("con_1");
+  });
+
+  it("get/create/update/delete all delegate straight to api.connections", async () => {
+    const get = vi.fn().mockResolvedValue({ id: "con_1" });
+    const getEnabledClients = vi.fn().mockResolvedValue([]);
+    const create = vi.fn().mockResolvedValue({ id: "con_1" });
+    const update = vi.fn().mockResolvedValue({ id: "con_1" });
+    const del = vi.fn().mockResolvedValue(undefined);
+    const api = {
+      connections: { get, getEnabledClients, create, update, delete: del },
+    } as unknown as Auth0ManagementApiClient;
+
+    await entity.get(api, "con_1");
+    expect(get).toHaveBeenCalledWith("con_1");
+
+    await entity.create!(api, { name: "my-database", strategy: "auth0" });
+    expect(create).toHaveBeenCalledWith({ name: "my-database", strategy: "auth0" });
+
+    await entity.update!(api, "con_1", { display_name: "My Database" });
+    expect(update).toHaveBeenCalledWith("con_1", { display_name: "My Database" });
+
+    await entity.delete!(api, "con_1");
+    expect(del).toHaveBeenCalledWith("con_1");
   });
 });
 

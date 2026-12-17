@@ -89,7 +89,7 @@ function getEntityFiles(tenantDir: string, entity: SupportedEntity): string[] {
   if (entity === "database-connections") {
     return readdirSync(dir).filter((f) => {
       const subDir = join(dir, f);
-      return statSync(subDir).isDirectory() && existsSync(join(subDir, "database.json"));
+      return statSync(subDir).isDirectory() && existsSync(join(subDir, "metadata.json"));
     });
   }
 
@@ -186,7 +186,7 @@ async function loadAndValidate(
     const databases = files.map((f) => {
       const connectionDir = join(entityDirPath(tenantDir, entity), f);
       const database = JSON.parse(
-        readFileSync(join(connectionDir, "database.json"), "utf-8")
+        readFileSync(join(connectionDir, "metadata.json"), "utf-8")
       );
       // customScripts holds "./script.js" references relative to the connection's own
       // directory, not inline code - resolve them here so checks (hardcoded-value

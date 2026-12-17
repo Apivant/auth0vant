@@ -2,8 +2,9 @@ import { sep } from "node:path";
 import type { EntityDefinition } from "./entityRegistry.js";
 import { hasCodeSidecars } from "./localEntityFiles.js";
 
-// A codeField/nestedCodeFields entity (actions, action-modules, branding-ulp, prompts-partials)
-// stores a record one (or more) directories deeper than other entities -
+// A codeField/nestedCodeFields/codeMapPath entity (actions, action-modules, branding-ulp,
+// prompts-partials, database-connections) stores a record one (or more) directories deeper than
+// other entities -
 // <baseFileName>/metadata.json, with its code alongside as one or more sidecar files - see
 // localEntityFiles.ts's metadataFilePath/writeNestedCodeFields. A singleton (branding-ulp) is the
 // one exception - its metadata/sidecar sit directly in the watched entity directory, zero levels
@@ -46,9 +47,10 @@ export function baseFileNameFromWatchEvent(
       : undefined;
   }
 
-  // nestedCodeFields: metadata.json lives directly under <baseFileName>/, but its sidecars can be
-  // arbitrarily deep (<baseFileName>/<screen>/<insertion-point>.liquid) - matched by extension
-  // rather than one fixed name, since there's no single static sidecar file name here.
+  // nestedCodeFields/codeMapPath: metadata.json lives directly under <baseFileName>/, but its
+  // sidecars have no one fixed name (nestedCodeFields' can be arbitrarily deep -
+  // <baseFileName>/<screen>/<insertion-point>.liquid; codeMapPath's sit flat but keyed dynamically -
+  // <baseFileName>/<script-name>.js) - matched by extension instead.
   if (rest.length === 0) return undefined;
   if (rest.length === 1 && rest[0] === "metadata.json") return baseFileName;
   const extension = entity.codeFileExtension ?? ".js";

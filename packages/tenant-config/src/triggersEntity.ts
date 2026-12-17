@@ -1,4 +1,8 @@
 import { strict as assert } from "node:assert";
+import {
+  DEFAULT_CONCURRENCY_LIMIT,
+  mapWithConcurrency,
+} from "auth0vant/packages/core/src/management-api/concurrency.js";
 import type {
   TriggerBinding,
   TriggerBindingRef,
@@ -24,8 +28,9 @@ async function fetchTriggerRecord(
 
 // One record per trigger id the Management API currently supports, minus EXCLUDED_TRIGGER_IDS -
 // always written, even when `bindings` is empty, so every trigger a tenant could bind an action to
-// has a local file. Fetched in parallel since these are independent GET calls with no relationship
-// to each other, same reasoning as listMfaRecords.
+// has a local file. These are independent GET calls with no relationship to each other, but
+// bounded to DEFAULT_CONCURRENCY_LIMIT at a time rather than all at once - see concurrency.ts's
+// own comment on why an unbounded burst is worse than it sounds.
 export async function listTriggerRecords(
   api: Auth0ManagementApiClient
 ): Promise<Record<string, unknown>[]> {
@@ -34,7 +39,9 @@ export async function listTriggerRecords(
     .map((trigger) => trigger.id)
     .filter((id) => !EXCLUDED_TRIGGER_IDS.includes(id));
 
-  return Promise.all(triggerIds.map((triggerId) => fetchTriggerRecord(api, triggerId)));
+  return mapWithConcurrency(triggerIds, DEFAULT_CONCURRENCY_LIMIT, (triggerId) =>
+    fetchTriggerRecord(api, triggerId)
+  );
 }
 
 // Re-fetches just the one trigger a local file already represents - pullSingleFile's "refresh one

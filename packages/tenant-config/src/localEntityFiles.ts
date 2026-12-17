@@ -14,7 +14,7 @@ import { sortKeysDeep } from "./sortKeysDeep.js";
 // itself mean "lives in its own subdirectory" - see recordDirectory below for the one exception
 // (a singleton skips the subdirectory entirely).
 export function hasCodeSidecars(entity: EntityDefinition): boolean {
-  return Boolean(entity.codeField || entity.nestedCodeFields);
+  return Boolean(entity.codeField || entity.nestedCodeFields || entity.codeMapPath);
 }
 
 // The directory a record's metadata file and any code sidecar(s) live in together - the entity's
@@ -147,6 +147,103 @@ async function readNestedCodeFieldsTree(
   return result;
 }
 
+// Navigates `record` by a dotted path (e.g. ["options", "customScripts"]), returning the plain
+// object found there, or undefined if any segment along the way is missing or isn't itself a
+// plain object - shared by writeCodeMapFields/readCodeMapFields below.
+function getAtPath(
+  record: Record<string, unknown>,
+  path: readonly string[]
+): Record<string, unknown> | undefined {
+  let current: unknown = record;
+  for (const segment of path) {
+    if (!current || typeof current !== "object" || Array.isArray(current))
+      return undefined;
+    current = (current as Record<string, unknown>)[segment];
+  }
+  return current && typeof current === "object" && !Array.isArray(current)
+    ? (current as Record<string, unknown>)
+    : undefined;
+}
+
+// Returns `record` with `replacement` spliced in at `path`, shallow-copying only the objects
+// actually along that path - every other branch of the record is untouched, same "don't mutate
+// the caller's record" reasoning as every other write-path helper in this file.
+function withAtPath(
+  record: Record<string, unknown>,
+  path: readonly string[],
+  replacement: Record<string, unknown>
+): Record<string, unknown> {
+  if (path.length === 0) return replacement;
+  const [head, ...rest] = path;
+  const child = record[head];
+  const childObject =
+    child && typeof child === "object" && !Array.isArray(child)
+      ? (child as Record<string, unknown>)
+      : {};
+  return { ...record, [head]: withAtPath(childObject, rest, replacement) };
+}
+
+// Writes every string-valued entry of the sub-object at entity.codeMapPath (e.g. a database
+// connection's options.customScripts) to its own sidecar file next to metadata.json, replacing
+// each entry with a path relative to the record's own directory ("./login.js") - not
+// tenantDir-relative, matching auth0-deploy-cli's own customScripts convention exactly (see
+// entityRegistry.ts's own comment on codeMapPath for why this has to match). A record with
+// nothing at that path (e.g. a database connection with no custom scripts configured) passes
+// through unchanged - there's nothing to sidecar.
+async function writeCodeMapFields(
+  tenantDir: string,
+  entity: EntityDefinition,
+  baseFileName: string,
+  record: Record<string, unknown>
+): Promise<Record<string, unknown>> {
+  const path = entity.codeMapPath as readonly string[];
+  const codeMap = getAtPath(record, path);
+  if (!codeMap) return record;
+
+  const dir = recordDirectory(tenantDir, entity, baseFileName);
+  const extension = sidecarExtension(entity);
+  const replaced: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(codeMap)) {
+    if (typeof value !== "string") {
+      replaced[key] = value;
+      continue;
+    }
+    const sidecarFileName = `${key}${extension}`;
+    await mkdir(dir, { recursive: true });
+    await writeFile(join(dir, sidecarFileName), value);
+    replaced[key] = `./${sidecarFileName}`;
+  }
+
+  return withAtPath(record, path, replaced);
+}
+
+// Resolves entity.codeMapPath's own sub-object back to real inline source before returning -
+// mirrors validate/entity-handlers/databases/index.ts's own pre-existing resolution (built before
+// this entity existed). Only a "./"-prefixed value is resolved to a sidecar file; anything else
+// (e.g. hand-authored inline content with no external file) is left as-is, same convention that
+// reader already uses.
+async function readCodeMapFields(
+  tenantDir: string,
+  entity: EntityDefinition,
+  baseFileName: string,
+  record: Record<string, unknown>
+): Promise<Record<string, unknown>> {
+  const path = entity.codeMapPath as readonly string[];
+  const codeMap = getAtPath(record, path);
+  if (!codeMap) return record;
+
+  const dir = recordDirectory(tenantDir, entity, baseFileName);
+  const resolved: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(codeMap)) {
+    resolved[key] =
+      typeof value === "string" && value.startsWith("./")
+        ? await readFile(join(dir, value), "utf-8")
+        : value;
+  }
+
+  return withAtPath(record, path, resolved);
+}
+
 // True when `value` (or anything nested under it) is a real inline-source string - what tells a
 // nestedCodeFields record apart from one that's been cleared out entirely (every screen/insertion
 // point removed), which writeEntityRecord treats as "nothing left to show locally" rather than
@@ -254,6 +351,8 @@ export async function writeEntityRecord(
             ]);
     }
     toWrite = sidecarred;
+  } else if (entity.codeMapPath) {
+    toWrite = await writeCodeMapFields(tenantDir, entity, baseFileName, record);
   }
 
   await writeFile(filePath, JSON.stringify(sortKeysDeep(toWrite), null, 2) + "\n");
@@ -323,6 +422,8 @@ export async function readEntityRecord(
     return entity.identifierField && typeof record[entity.identifierField] === "string"
       ? { [entity.identifierField]: record[entity.identifierField], ...tree }
       : tree;
+  } else if (entity.codeMapPath) {
+    return readCodeMapFields(tenantDir, entity, baseFileName, record);
   }
 
   return record;

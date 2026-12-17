@@ -98,6 +98,32 @@ export const ENTITY_SCOPE_FAMILIES: Record<string, ScopeFamily[]> = {
       update: "update:email_templates",
     },
   ],
+  // Both share the real /connections resource and its one read/create/update/delete:connections
+  // scope family - see entityRegistry.ts's own note on why this is split into two entities. Each
+  // also needs a second family for `options` specifically: confirmed by the user (2026-12-17)
+  // against a real tenant - without it, a pull doesn't error, it just silently comes back with
+  // `options` empty/incomplete (which for database-connections also means customScripts never
+  // comes through). Not in this project's own mirrored OpenAPI reference
+  // (tools/openapi/reference/connections.md) at all - a field-level scope Auth0 enforces outside
+  // what the spec's own per-operation scope list captures. No delete variant exists for this one.
+  "connections": [
+    {
+      read: "read:connections",
+      create: "create:connections",
+      update: "update:connections",
+      delete: "delete:connections",
+    },
+    { read: "read:connections_options", update: "update:connections_options" },
+  ],
+  "database-connections": [
+    {
+      read: "read:connections",
+      create: "create:connections",
+      update: "update:connections",
+      delete: "delete:connections",
+    },
+    { read: "read:connections_options", update: "update:connections_options" },
+  ],
   // Unlike email-templates, this one has a real delete - see entityRegistry.ts's own entry.
   "email-provider": [
     {

@@ -126,6 +126,28 @@ describe("listPromptsTextRecords", () => {
     expect(records.some((r) => r.id === "brute-force-protection-es")).toBe(true);
   });
 
+  it("never fires more than a handful of GETs at once, even across every prompt x locale pair", async () => {
+    let active = 0;
+    let maxActive = 0;
+    const api = fakeApi({
+      promptsCustomText: {
+        get: async () => {
+          active += 1;
+          maxActive = Math.max(maxActive, active);
+          await new Promise((resolve) => setTimeout(resolve, 1));
+          active -= 1;
+          return { login: { title: "Welcome" } };
+        },
+      },
+      enabledLocales: ["en", "es", "fr", "de"],
+    });
+
+    const records = await listPromptsTextRecords(api);
+
+    expect(records).toHaveLength(PROMPT_NAMES.length * 4);
+    expect(maxActive).toBeLessThanOrEqual(5);
+  });
+
   it("returns nothing when the tenant has no enabled locales", async () => {
     const api = fakeApi({
       promptsCustomText: { get: async () => ({ login: { title: "Welcome" } }) },

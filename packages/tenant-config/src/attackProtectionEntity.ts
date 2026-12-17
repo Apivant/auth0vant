@@ -1,8 +1,9 @@
 import { strict as assert } from "node:assert";
+import { ManagementApiError, debugLog } from "auth0vant/packages/core/src/index.js";
 import {
-  ManagementApiError,
-  debugLog,
-} from "auth0vant/packages/core/src/index.js";
+  DEFAULT_CONCURRENCY_LIMIT,
+  mapWithConcurrency,
+} from "auth0vant/packages/core/src/management-api/concurrency.js";
 import type { Auth0ManagementApiClient } from "./entityRegistry.js";
 
 // Attack Protection is six independent GET/PATCH endpoints (bot detection, breached password
@@ -55,13 +56,16 @@ function isUnconfiguredAttackProtectionError(err: unknown): boolean {
 }
 
 // One record per sub-resource this tenant actually has available - what pullEntity.ts's bulk pull
-// calls for the "attack-protection" entity. Fetched in parallel since these are independent GET
-// calls with no relationship to each other.
+// calls for the "attack-protection" entity. These are independent GET calls with no relationship
+// to each other, but bounded to DEFAULT_CONCURRENCY_LIMIT at a time rather than all at once - see
+// concurrency.ts's own comment on why an unbounded burst is worse than it sounds.
 export async function listAttackProtectionRecords(
   api: Auth0ManagementApiClient
 ): Promise<Record<string, unknown>[]> {
-  const results = await Promise.all(
-    ATTACK_PROTECTION_RECORD_IDS.map(async (id) => {
+  const results = await mapWithConcurrency(
+    ATTACK_PROTECTION_RECORD_IDS,
+    DEFAULT_CONCURRENCY_LIMIT,
+    async (id) => {
       try {
         return await fetchAttackProtectionRecord(api, id);
       } catch (err) {
@@ -73,7 +77,7 @@ export async function listAttackProtectionRecords(
         }
         throw err;
       }
-    })
+    }
   );
   return results.filter((record): record is Record<string, unknown> => record !== null);
 }
