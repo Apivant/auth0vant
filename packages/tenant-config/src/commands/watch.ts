@@ -1,5 +1,5 @@
 import { watch, type FSWatcher } from "node:fs";
-import { join, relative } from "node:path";
+import { join } from "node:path";
 import process from "node:process";
 import chalk from "chalk";
 import type { Command } from "commander";
@@ -14,9 +14,10 @@ import type { Auth0ManagementApiClient, EntityDefinition } from "../entityRegist
 import {
   confirmAndRemoveMissingRecord,
   hasCodeSidecars,
+  localFileNames,
   readEntityRecord,
 } from "../localEntityFiles.js";
-import { pullEntity, pullSingleFile } from "../pullEntity.js";
+import { pullSingleFile } from "../pullEntity.js";
 import { importSingleFile, isExistingRecord, pushSingleFile } from "../pushEntity.js";
 import { reconcileAfterModulePublish } from "../reconcileModuleVersion.js";
 import { reconcileActionTriggerBindings } from "../reconcileTriggerBindings.js";
@@ -65,15 +66,22 @@ function recordLabel(entity: EntityDefinition, baseFileName: string): string {
   return entity.isSingleton ? `${entity.name}` : `${entity.name}/${baseFileName}`;
 }
 
-// Refreshes exactly what's about to be watched from the tenant - a whole entity's files for an
-// entity/all target, or just the named ones for a --file target (pullEntity would over-fetch the
-// rest of that entity's directory, which isn't in scope here). Called before any fs.watch is set
-// up - but that alone isn't enough to keep these writes from ever reaching the watchers created
-// right after: on macOS, Node's recursive fs.watch is backed by FSEvents, which can still deliver
-// an event for a write that happened just before the watcher was registered. Every file this
-// touches (written or removed) is returned so the caller can mark it as an expected self-write
-// (see markSelfWrite) before creating those watchers, the same suppression a deploy's own writes
-// already rely on.
+// Refreshes exactly what's already local for whatever's about to be watched - the files a --file
+// target named, or (for an entity/all target) every file already in that entity's local directory,
+// never a full bulk pull of the entity's complete, live remote set. Watch is for keeping files
+// already being tracked in sync while editing/pushing, not for discovering new records from the
+// tenant - and refreshing only what's already here keeps this fast and avoids the kind of large,
+// simultaneous API burst a true "pull everything" would mean for a big entity (see
+// concurrency.ts's own comment on why that's worse than it sounds). Confirmed with the user
+// 2026-12-17: this is the default now, not just an option - run a real `pull` first if a local
+// directory needs new records seeded in before watching it.
+//
+// Called before any fs.watch is set up - but that alone isn't enough to keep these writes from
+// ever reaching the watchers created right after: on macOS, Node's recursive fs.watch is backed by
+// FSEvents, which can still deliver an event for a write that happened just before the watcher was
+// registered. Every file this touches (written or removed) is returned so the caller can mark it
+// as an expected self-write (see markSelfWrite) before creating those watchers, the same
+// suppression a deploy's own writes already rely on.
 async function pullWatchedTargets(
   api: Auth0ManagementApiClient,
   tenantDir: string,
@@ -83,58 +91,32 @@ async function pullWatchedTargets(
   const touched: PendingChange[] = [];
 
   for (const target of targets) {
-    if (target.fileNames) {
-      for (const baseFileName of target.fileNames) {
-        try {
-          const filePath = await pullSingleFile(
-            api,
+    const baseFileNames =
+      target.fileNames ?? new Set(await localFileNames(tenantDir, target.entity));
+
+    for (const baseFileName of baseFileNames) {
+      try {
+        const filePath = await pullSingleFile(
+          api,
+          tenantDir,
+          target.entity,
+          baseFileName
+        );
+        printDone(prompts, `Pulled ${filePath}`);
+        touched.push({ entity: target.entity, baseFileName });
+      } catch (err) {
+        if (err instanceof ManagementApiError && err.status === 404) {
+          await confirmAndRemoveMissingRecord(
+            prompts,
             tenantDir,
             target.entity,
             baseFileName
           );
-          printDone(prompts, `Pulled ${filePath}`);
           touched.push({ entity: target.entity, baseFileName });
-        } catch (err) {
-          if (err instanceof ManagementApiError && err.status === 404) {
-            await confirmAndRemoveMissingRecord(
-              prompts,
-              tenantDir,
-              target.entity,
-              baseFileName
-            );
-            touched.push({ entity: target.entity, baseFileName });
-            continue;
-          }
-          throw err;
+          continue;
         }
+        throw err;
       }
-      continue;
-    }
-
-    const { pulled, staleFiles } = await pullEntity(api, tenantDir, target.entity);
-    printDone(
-      prompts,
-      `Pulled ${pulled.length} ${target.entity.name} file${pulled.length === 1 ? "" : "s"}`
-    );
-    // pulled holds each written record's full file path - resolved back to the baseFileName a
-    // real fs.watch event for that same path would produce (baseFileNameFromWatchEvent), so the
-    // two line up exactly regardless of entity shape (flat .json, codeField, nestedCodeFields).
-    const entityDir = join(tenantDir, target.entity.name);
-    for (const filePath of pulled) {
-      const baseFileName = baseFileNameFromWatchEvent(
-        target.entity,
-        relative(entityDir, filePath)
-      );
-      if (baseFileName) touched.push({ entity: target.entity, baseFileName });
-    }
-    for (const baseFileName of staleFiles) {
-      await confirmAndRemoveMissingRecord(
-        prompts,
-        tenantDir,
-        target.entity,
-        baseFileName
-      );
-      touched.push({ entity: target.entity, baseFileName });
     }
   }
 

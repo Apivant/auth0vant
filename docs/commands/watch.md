@@ -22,8 +22,10 @@ demo watch [options]
 
 ## What it does
 
-Before watching starts, optionally pulls the latest from the tenant for whatever's about to be
-watched (unless `--skip-pull-prompt`). Then watches the chosen files/entities for changes:
+Before watching starts, optionally refreshes whatever's about to be watched from the tenant
+(unless `--skip-pull-prompt`) - just the files already local, not a full pull of everything live
+on the tenant for an entity type. Run `demo pull` first if a local directory needs new records
+seeded in before watching it. Then watches the chosen files/entities for changes:
 
 - By default, a changed file is validated and queued, visible in an idle menu with options to
   **Deploy** what's queued, toggle **auto-deploy**, run **Validate**, or **Quit**. A **Generate**
