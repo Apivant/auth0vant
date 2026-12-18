@@ -712,18 +712,26 @@ types) - since finishing one of those needs a real OAuth/API-key handshake only 
 dashboard can walk a user through. No live-tenant check first (unlike `Phone Provider`/`Email
 Provider`) - Auth0 allows any number of vault connections per tenant.
 
-`Event Stream` (for `event-streams`) is the eleventh built-in type - no template concept at all
-(unlike `Grant`/`API`/`Action`/`Action Module`, which still prefer a real external template when
-one's available), and only ever scaffolds an `action` destination, not `webhook`/`eventbridge`
-(confirmed with the user - both are still fully pullable/pushable, just not something this blank
-scaffold builds interactively). Prompts for a name, one or more event types (a hardcoded list
-mirroring the live OpenAPI reference's own `EventStreamSubscribeEventsEventTypeEnum` - see
-`generate/entity-handlers/eventStreams.ts`'s own comment on why this one has no committed-reference
-cross-check test, unlike most hardcoded enum lists in this project), which already-imported local
-Action to send events to (only ones with a real `id` on disk already - an `action_id` reference
-needs one to exist), and whether to enable it immediately. Errors up front if no local Action has
-been imported yet - the `event-stream` trigger (`generate`'s own blank Action flow, pre-dating this
-type) is meant for exactly this case.
+`Event Stream (Action)` (for `event-streams`) is the eleventh built-in type - no template concept
+at all (unlike `Grant`/`API`/`Action`/`Action Module`, which still prefer a real external template
+when one's available), and only ever scaffolds an `action` destination, not `webhook`/`eventbridge`
+(called out directly in its own picker label - both are still fully pullable/pushable, just not
+something this blank scaffold builds interactively). Prompts for a name, one or more event types (a
+hardcoded list mirroring the live OpenAPI reference's own `EventStreamSubscribeEventsEventTypeEnum`
+
+- see `generate/entity-handlers/eventStreams.ts`'s own comment on why this one has no committed-
+  reference cross-check test, unlike most hardcoded enum lists in this project), then which Action to
+  send events to - either an already-imported local one (only ones with a real `id` on disk already -
+  an `action_id` reference needs one to exist), or "Generate a new blank Action" right then and
+  there, on the `event-stream` trigger (the same trigger/version `generate`'s own standalone `Action`
+  type already offers). Picking the latter is the one place this handler breaks from `generate`'s
+  otherwise file-only norm (see `offerToImportCreated.ts`'s own comment on that norm) - it imports
+  _and deploys_ the new Action immediately (`all_changes_deployed: true`, passed through
+  `writeAction`'s new optional flag), rather than leaving it as a local-only draft the way a
+  standalone blank Action normally is, since there's no placeholder an `action` destination could
+  reference instead of a real, live id. No trigger-binding reconciliation needed afterward -
+  `event-stream` is one of `reconcileTriggerBindings.ts`'s own `EXCLUDED_TRIGGER_IDS`, since this
+  destination id _is_ the whole binding; the generic bindings endpoint never comes into it.
 
 See `docs/commands/generate.md` for the `Solution > ...` template's `solution.json` format
 (ordering, optional entries, the no-`solution.json` subdirectory fallback).

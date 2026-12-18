@@ -55,7 +55,10 @@ const BUILT_IN_TYPES = [
   "Phone Template",
   "Phone Provider",
   "Vault Connection",
-  "Event Stream",
+  // "(Action)" called out directly in the picker - this blank scaffold only ever builds an
+  // `action` destination, not `webhook`/`eventbridge` (both still fully pullable/pushable, just
+  // not something this flow builds interactively - see eventStreams.ts's own comment).
+  "Event Stream (Action)",
 ];
 
 // Entity types that have a real, commonly-used "blank, no template" path (unlike BUILT_IN_TYPES,
@@ -188,8 +191,8 @@ export async function runGenerate(
     created = await handlePhoneProvider({ tenantsRoot, tenantName, tenantDir, prompts });
   } else if (type === "Vault Connection") {
     created = await handleFlowVaultConnection({ tenantDir, tenantName, prompts });
-  } else if (type === "Event Stream") {
-    created = await handleEventStream(tenantDir, prompts);
+  } else if (type === "Event Stream (Action)") {
+    created = await handleEventStream({ tenantsRoot, tenantName, tenantDir, prompts });
   } else if (type === "API") {
     const templateDir = await selectTemplateOrBlank(
       prompts,

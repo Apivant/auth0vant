@@ -2,10 +2,17 @@ import { strict as assert } from "node:assert";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import type { PromptSession } from "auth0vant/packages/core/src/index.js";
+import { bootstrapTenant } from "../../bootstrapTenant.js";
 import { findEntityDefinition } from "../../entityRegistry.js";
-import { metadataFilePath, writeEntityRecord } from "../../localEntityFiles.js";
+import {
+  metadataFilePath,
+  readEntityRecord,
+  writeEntityRecord,
+} from "../../localEntityFiles.js";
+import { importSingleFile } from "../../pushEntity.js";
 import { selectMultiple } from "../../selectMultiple.js";
 import type { CreatedRecord } from "../offerToImportCreated.js";
+import { writeAction } from "./actions.js";
 
 // Mirrors the live OpenAPI reference's own `EventStreamSubscribeEventsEventTypeEnum` (confirmed
 // 2026-12-18 via `tools/openapi/.cache/management-api-oas.json` after `npm run openapi:update`).
@@ -51,6 +58,10 @@ const EVENT_TYPES = [
   "user.updated",
 ] as const;
 
+// Matches `actions.ts`'s own `BLANK_ACTION_TRIGGERS` entry for this trigger exactly - not
+// imported from there since that list isn't exported (only `writeAction` is).
+const EVENT_STREAM_TRIGGER = { id: "event-stream", version: "v1" } as const;
+
 interface ImportedAction {
   name: string;
   id: string;
@@ -60,7 +71,8 @@ interface ImportedAction {
 // stream's `action` destination references a live `action_id` directly, not a name resolved at
 // push time (confirmed with the user 2026-12-18 - see entityRegistry.ts's own "event-streams"
 // entry and event-streams/README.md's "Actions tie-in" section for why), so a not-yet-imported
-// Action simply can't be referenced yet.
+// Action simply can't be referenced yet - see createAndImportDestinationAction below for the
+// alternative when there's no suitable one yet.
 function readImportedActions(actionsDir: string): ImportedAction[] {
   if (!existsSync(actionsDir)) return [];
   return readdirSync(actionsDir, { withFileTypes: true })
@@ -77,25 +89,112 @@ function readImportedActions(actionsDir: string): ImportedAction[] {
     });
 }
 
+// Scaffolds a brand-new blank Action on the "event-stream" trigger (same trigger/version
+// `generate`'s own standalone "Action" type already offers - see actions.ts's own
+// `BLANK_ACTION_TRIGGERS`), then imports (and deploys) it immediately rather than leaving it as a
+// local-only draft the way a standalone blank Action normally is left for the user to import
+// later: this action needs a real, live `action_id` right now, to put directly into the event
+// stream record this same generate run is about to write - there's no local-only placeholder for
+// an `action` destination to fall back on (unlike every other generate handler, which stays
+// entirely file-only until `offerToImportCreated` runs at the very end - see that module's own
+// comment on why). `all_changes_deployed: true` is what makes importSingleFile also deploy it
+// (entityRegistry.ts's own "actions" entry) - without that, the action would exist but never
+// execute. No trigger-binding reconciliation needed afterward (reconcileActionTriggerBindings,
+// used by watch.ts/push for every other trigger) - "event-stream" is one of
+// reconcileTriggerBindings.ts's own EXCLUDED_TRIGGER_IDS, since this destination id *is* the whole
+// binding; the generic bindings endpoint never comes into it.
+async function createAndImportDestinationAction(
+  tenantsRoot: string,
+  tenantName: string,
+  tenantDir: string,
+  eventStreamName: string,
+  prompts: PromptSession
+): Promise<ImportedAction> {
+  const defaultName = `[Event Stream] ${eventStreamName}`;
+  const nameInput = await prompts.text(`Action name (default: ${defaultName})`);
+  const actionName = nameInput || defaultName;
+  assert(actionName, "An action name is required.");
+
+  writeAction(undefined, tenantDir, actionName, [], EVENT_STREAM_TRIGGER, true);
+
+  const actionsEntity = findEntityDefinition("actions");
+  if (!actionsEntity) throw new Error('"actions" isn\'t registered in entityRegistry.ts');
+
+  const { api } = await bootstrapTenant(tenantsRoot, prompts, tenantName, {
+    requireWriteAccess: true,
+  });
+  const { filePath } = await importSingleFile(api, tenantDir, actionsEntity, actionName);
+  console.log(`Imported: ${filePath}`);
+
+  const imported = await readEntityRecord(tenantDir, actionsEntity, actionName);
+  const id = imported.id;
+  assert(
+    typeof id === "string",
+    `Importing "${actionName}" didn't return a real action id.`
+  );
+  return { name: actionName, id };
+}
+
+// Offers every already-imported local Action, plus the option to scaffold (and immediately
+// import/deploy) a brand-new one on the spot - skips straight to the latter when there isn't one
+// to choose from yet, rather than asking a question with only one real answer.
+async function selectDestinationAction(
+  tenantsRoot: string,
+  tenantName: string,
+  tenantDir: string,
+  eventStreamName: string,
+  prompts: PromptSession
+): Promise<ImportedAction> {
+  const actions = readImportedActions(join(tenantDir, "actions"));
+  if (actions.length === 0) {
+    return createAndImportDestinationAction(
+      tenantsRoot,
+      tenantName,
+      tenantDir,
+      eventStreamName,
+      prompts
+    );
+  }
+
+  const choice = await prompts.select<ImportedAction | "__new__">(
+    "Which Action should this event stream send events to?",
+    [
+      ...actions.map((action) => ({
+        label: `${action.name} (${action.id})`,
+        value: action as ImportedAction | "__new__",
+      })),
+      { label: "Generate a new blank Action", value: "__new__" as const },
+    ]
+  );
+  if (choice !== "__new__") return choice;
+
+  return createAndImportDestinationAction(
+    tenantsRoot,
+    tenantName,
+    tenantDir,
+    eventStreamName,
+    prompts
+  );
+}
+
 // No template concept for this entity (unlike Grant/API/Action/Action Module, which still prefer
 // a real external template when one's available) - an event stream is always built from these
 // prompts directly, and only ever as an `action` destination (confirmed with the user 2026-12-18 -
 // webhook/eventbridge destinations are still fully pullable/pushable, just not something this
 // blank scaffold builds interactively).
-export async function handleEventStream(
-  tenantDir: string,
-  prompts: PromptSession
-): Promise<CreatedRecord[]> {
+export async function handleEventStream({
+  tenantsRoot,
+  tenantName,
+  tenantDir,
+  prompts,
+}: {
+  tenantsRoot: string;
+  tenantName: string;
+  tenantDir: string;
+  prompts: PromptSession;
+}): Promise<CreatedRecord[]> {
   const entity = findEntityDefinition("event-streams");
   if (!entity) throw new Error('"event-streams" isn\'t registered in entityRegistry.ts');
-
-  const actions = readImportedActions(join(tenantDir, "actions"));
-  assert(
-    actions.length > 0,
-    "No imported local Actions found - an event stream's action destination references an " +
-      "already-imported Action by id. Generate (or pull) and import one first - the " +
-      '"event-stream" trigger (this project\'s own blank Action flow) is meant for exactly this.'
-  );
 
   const name = await prompts.text("Event stream name");
   assert(name, "A name is required.");
@@ -112,9 +211,12 @@ export async function handleEventStream(
   );
   assert(eventTypes.length > 0, "At least one event type is required.");
 
-  const selectedAction = await prompts.select(
-    "Which Action should this event stream send events to?",
-    actions.map((action) => ({ label: `${action.name} (${action.id})`, value: action }))
+  const selectedAction = await selectDestinationAction(
+    tenantsRoot,
+    tenantName,
+    tenantDir,
+    name,
+    prompts
   );
 
   const enabled = await prompts.confirm("Enable this event stream immediately?");
@@ -122,6 +224,7 @@ export async function handleEventStream(
   const record = {
     name,
     subscriptions: eventTypes.map((event_type) => ({ event_type })),
+    // Always an `action` destination - see this function's own doc comment above.
     destination: {
       type: "action",
       configuration: { action_id: selectedAction.id },

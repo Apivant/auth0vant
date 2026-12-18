@@ -206,6 +206,21 @@ async function runWatch(options: WatchOptions, prompts: PromptSession): Promise<
   const pending = new Map<string, PendingChange>();
   const timers = new Map<string, ReturnType<typeof setTimeout>>();
 
+  // True for the whole duration of a menu-triggered `generate` run (see runGenerateMenu below) -
+  // checked by scheduleChange's own debounced callback so a file generate just wrote (which isn't
+  // marked as a self-write the way deployOne's own writes are, since generate owns the whole
+  // create-then-offer-to-import decision itself) can't also fire this session's own independent
+  // change handling while generate's interactive prompts are still running. Without this, that
+  // handling either queues a plain console.log print() in the middle of whatever line the user is
+  // currently answering a generate prompt on (corrupting the terminal's own cursor tracking for
+  // every redraw after it) or, with auto-deploy on, drives a second, concurrent readline question
+  // on the same PromptSession - either way leaving this menu looking broken/unresponsive once
+  // generate finishes. Not narrowed to just the entity generate is currently writing to - a whole-
+  // run suppression is simpler and correct here, since generate already decides for itself what to
+  // do with anything it just created (including offering to import it) - there's nothing left for
+  // this session's own generic change detection to usefully add during that window.
+  let generateRunning = false;
+
   // Pushes an existing record, or imports a brand-new one (no identifier yet) - decided fresh
   // here rather than at detection time, in case the file was already imported another way (e.g.
   // a `demo push --import` run from another terminal) by the time this actually runs.
@@ -336,6 +351,7 @@ async function runWatch(options: WatchOptions, prompts: PromptSession): Promise<
         timers.delete(key);
         void (async () => {
           if (consumeSelfWrite(key)) return;
+          if (generateRunning) return;
 
           if (autoDeploy) {
             printInfo(
@@ -396,20 +412,27 @@ async function runWatch(options: WatchOptions, prompts: PromptSession): Promise<
   }
 
   // Runs the same flow as a standalone `generate` against the tenant already being watched -
-  // reusing this session's own PromptSession, same as runValidateMenu above. A record this creates
-  // for an entity already being watched still gets its own fs event, so declining the "import now?"
-  // prompt below just leaves it to be picked up and deployed the normal way (auto-deploy, or a
-  // manual "Deploy" from this same menu) rather than needing a separate path here.
+  // reusing this session's own PromptSession, same as runValidateMenu above. generateRunning stays
+  // true for the whole run (see its own doc comment above) - a record this creates for an entity
+  // already being watched still gets its own fs event, but this session's own change handling
+  // ignores it rather than racing generate's own prompts/writes; declining generate's own "import
+  // now?" prompt just leaves the new file for a later, manual "Deploy" from this same menu (or the
+  // next edit that actually changes it) rather than this needing a separate path here.
   async function runGenerateMenu(): Promise<void> {
-    await runGenerate(
-      {
-        tenant: tenantName,
-        import: false,
-        skipImport: false,
-        blank: false,
-      },
-      prompts
-    );
+    generateRunning = true;
+    try {
+      await runGenerate(
+        {
+          tenant: tenantName,
+          import: false,
+          skipImport: false,
+          blank: false,
+        },
+        prompts
+      );
+    } finally {
+      generateRunning = false;
+    }
   }
 
   printDone(

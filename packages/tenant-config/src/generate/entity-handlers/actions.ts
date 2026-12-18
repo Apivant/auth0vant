@@ -122,7 +122,16 @@ export function writeAction(
   tenantDir: string,
   name: string,
   modules: { module_name: string }[] = [],
-  trigger?: { id: string; version: string }
+  trigger?: { id: string; version: string },
+  // True when the caller wants this action live the moment it's imported, not left as an unbuilt
+  // draft the way a standalone blank Action normally is (import never deploys on its own unless
+  // the local record already says `all_changes_deployed: true` - see entityRegistry.ts's own
+  // "actions" entry). Set by event-streams' own "generate a new blank Action" flow - an action
+  // referenced as an event stream's destination needs to actually be deployed to do anything, so
+  // leaving it as a draft the way the standalone Action flow does would just create a dead
+  // reference. Only meaningful for the no-template branch below - a template's own metadata.json
+  // already carries whatever deploy intent it was authored with.
+  deployImmediately = false
 ): void {
   const actionsDir = join(tenantDir, "actions");
   const outputDir = join(actionsDir, name);
@@ -168,6 +177,7 @@ export function writeAction(
       name,
       supported_triggers: [trigger],
       ...(modules.length > 0 ? { modules } : {}),
+      ...(deployImmediately ? { all_changes_deployed: true } : {}),
     };
     writeFileSync(outputJsonPath, JSON.stringify(output, null, 2) + "\n");
     writeFileSync(
