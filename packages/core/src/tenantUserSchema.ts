@@ -1,5 +1,6 @@
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 
 export type FieldType = "text" | "email" | "boolean" | "password";
 
@@ -51,7 +52,13 @@ export async function loadTenantUserSchema(
 ): Promise<UserSchemaDef | null> {
   const schemaPath = resolve(projectDir, "user-schema.ts");
   if (!existsSync(schemaPath)) return null;
-  const module = (await import(schemaPath)) as { userSchema?: UserSchemaDef };
+  // A raw absolute path happens to work with the ESM loader on POSIX (a long-standing Node
+  // compat shim), but on Windows a drive letter like "C:\..." gets parsed as a URL with scheme
+  // "c:", which the loader rejects outright ("Only URLs with a scheme in: file, data, and node
+  // are supported..."). pathToFileURL makes this work identically on every platform.
+  const module = (await import(pathToFileURL(schemaPath).href)) as {
+    userSchema?: UserSchemaDef;
+  };
   return module.userSchema ?? null;
 }
 
