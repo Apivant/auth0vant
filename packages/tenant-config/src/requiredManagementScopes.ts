@@ -59,6 +59,14 @@ export const ENTITY_SCOPE_FAMILIES: Record<string, ScopeFamily[]> = {
       delete: "delete:client_grants",
     },
   ],
+  "event-streams": [
+    {
+      read: "read:event_streams",
+      create: "create:event_streams",
+      update: "update:event_streams",
+      delete: "delete:event_streams",
+    },
+  ],
   // Both share the same *:actions family as triggers below - Auth0 doesn't split scopes by
   // action vs. action module vs. trigger binding.
   "action-modules": [

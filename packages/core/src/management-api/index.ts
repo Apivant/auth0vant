@@ -8,6 +8,7 @@ import { createClientsNamespace } from "./clients/index.js";
 import { createCustomDomainsNamespace } from "./custom-domains/index.js";
 import { createResourceServersNamespace } from "./resource-servers/index.js";
 import { createClientGrantsNamespace } from "./client-grants/index.js";
+import { createEventStreamsNamespace } from "./event-streams/index.js";
 import { createConnectionsNamespace } from "./connections/index.js";
 import { createFlowVaultConnectionsNamespace } from "./flow-vault-connections/index.js";
 import { createFlowsNamespace } from "./flows/index.js";
@@ -63,6 +64,7 @@ export function createManagementApiClient(options: ManagementApiClientOptions) {
     customDomains: createCustomDomainsNamespace(core, options.scopes),
     resourceServers: createResourceServersNamespace(core, options.scopes),
     clientGrants: createClientGrantsNamespace(core, options.scopes),
+    eventStreams: createEventStreamsNamespace(core, options.scopes),
     connections: createConnectionsNamespace(core, options.scopes),
     flowVaultConnections: createFlowVaultConnectionsNamespace(core, options.scopes),
     flows: createFlowsNamespace(core, options.scopes),

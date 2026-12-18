@@ -460,6 +460,24 @@ constraint of its own -
 nothing references a form by id, since forms sit at the top of this dependency order. `validate`
 is wired up with no entity-specific checks yet.
 
+`event-streams` (displayed as "Event Streams") covers `/event-streams` - a standard collection,
+identified by `id`. All three destination types (`webhook`/`eventbridge`/`action`) are supported
+for pull/push; an `action` destination's own `action_id` is kept exactly as the API returns it, no
+name resolution - same "store the identifier the API gave you" choice as `flows`'/`forms`' own,
+deferred to plan 015. A webhook destination's `webhook_authorization` secret
+(`password`/`token`/`header_value`) isn't modeled by the installed SDK's own generated types at all
+(hand-authored instead - see `management-api/event-streams/README.md`), but works with this
+project's existing `##NAME##` placeholder convention (`keywordPlaceholders.ts`) with no
+entity-specific code needed. Only a `webhook` destination can actually be changed via `update` -
+an `eventbridge` or `action` destination's whole `destination` is dropped from the request body
+rather than resent, confirmed by a real 400 against a real tenant (not just the published schema,
+which claims otherwise for `action` - see same README's "Only a webhook destination can be changed
+via update" section). `validate` already
+had real checks wired up for this entity before this project's own pull/push system existed (a
+legacy, `auth0-deploy-cli`-shape-compatible handler) - unlike `email-templates`' own mismatched
+legacy directory, this one already reads the same `event-streams/<name>.json` shape either way, so
+nothing needed to change there.
+
 ## `generate`
 
 Builds new local tenant config files from a templates directory - useful for templating config for
@@ -693,6 +711,19 @@ at all - a real, valid "uninitialized" create variant for all 20 (confirmed agai
 types) - since finishing one of those needs a real OAuth/API-key handshake only Auth0's own
 dashboard can walk a user through. No live-tenant check first (unlike `Phone Provider`/`Email
 Provider`) - Auth0 allows any number of vault connections per tenant.
+
+`Event Stream` (for `event-streams`) is the eleventh built-in type - no template concept at all
+(unlike `Grant`/`API`/`Action`/`Action Module`, which still prefer a real external template when
+one's available), and only ever scaffolds an `action` destination, not `webhook`/`eventbridge`
+(confirmed with the user - both are still fully pullable/pushable, just not something this blank
+scaffold builds interactively). Prompts for a name, one or more event types (a hardcoded list
+mirroring the live OpenAPI reference's own `EventStreamSubscribeEventsEventTypeEnum` - see
+`generate/entity-handlers/eventStreams.ts`'s own comment on why this one has no committed-reference
+cross-check test, unlike most hardcoded enum lists in this project), which already-imported local
+Action to send events to (only ones with a real `id` on disk already - an `action_id` reference
+needs one to exist), and whether to enable it immediately. Errors up front if no local Action has
+been imported yet - the `event-stream` trigger (`generate`'s own blank Action flow, pre-dating this
+type) is meant for exactly this case.
 
 See `docs/commands/generate.md` for the `Solution > ...` template's `solution.json` format
 (ordering, optional entries, the no-`solution.json` subdirectory fallback).

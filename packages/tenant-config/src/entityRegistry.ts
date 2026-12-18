@@ -20,6 +20,10 @@ import type {
   UpdateClientGrantParams,
 } from "auth0vant/packages/core/src/management-api/client-grants/index.js";
 import type {
+  CreateEventStreamParams,
+  UpdateEventStreamParams,
+} from "auth0vant/packages/core/src/management-api/event-streams/index.js";
+import type {
   CreateConnectionParams,
   UpdateConnectionParams,
 } from "auth0vant/packages/core/src/management-api/connections/index.js";
@@ -833,6 +837,33 @@ export const ENTITY_REGISTRY: EntityDefinition[] = [
     // order). See management-api/forms/README.md.
     delete: (api, id) => api.forms.delete(id),
     identifierField: "id",
+    fileName: (record) => String(record.name),
+  },
+  {
+    name: "event-streams",
+    displayName: "Event Streams",
+    list: (api) =>
+      api.eventStreams.list() as unknown as Promise<Record<string, unknown>[]>,
+    get: (api, id) =>
+      api.eventStreams.get(id) as unknown as Promise<Record<string, unknown>>,
+    // Cast goes through `unknown` first - CreateEventStreamParams has a required `destination`
+    // field and no catch-all index signature, same reasoning as custom-domains/resource-servers
+    // above.
+    create: (api, body) =>
+      api.eventStreams.create(
+        body as unknown as CreateEventStreamParams
+      ) as unknown as Promise<Record<string, unknown>>,
+    update: (api, id, body) =>
+      api.eventStreams.update(
+        id,
+        body as unknown as UpdateEventStreamParams
+      ) as unknown as Promise<Record<string, unknown>>,
+    delete: (api, id) => api.eventStreams.delete(id),
+    identifierField: "id",
+    // An event stream's own `name` is optional and has no character restriction (confirmed
+    // against the live OpenAPI reference) - used as-is anyway, same "no sanitization" precedent
+    // clients' own fileName already set (see sanitizeForFileName's own doc comment above: only
+    // "grants" needs it, every other entity's own name is filesystem-safe in practice).
     fileName: (record) => String(record.name),
   },
 ];

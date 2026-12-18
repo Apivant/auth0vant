@@ -12,6 +12,7 @@ import { handleCustomDomain } from "../generate/entity-handlers/customDomains.js
 import { handleEmailProvider } from "../generate/entity-handlers/emailProvider.js";
 import { handleEmailTemplate } from "../generate/entity-handlers/emailTemplates.js";
 import { handleErrorPage } from "../generate/entity-handlers/errorPage.js";
+import { handleEventStream } from "../generate/entity-handlers/eventStreams.js";
 import { handleFlow } from "../generate/entity-handlers/flows.js";
 import { handleFlowVaultConnection } from "../generate/entity-handlers/flowVaultConnections.js";
 import { handleForm } from "../generate/entity-handlers/forms.js";
@@ -54,6 +55,7 @@ const BUILT_IN_TYPES = [
   "Phone Template",
   "Phone Provider",
   "Vault Connection",
+  "Event Stream",
 ];
 
 // Entity types that have a real, commonly-used "blank, no template" path (unlike BUILT_IN_TYPES,
@@ -186,6 +188,8 @@ export async function runGenerate(
     created = await handlePhoneProvider({ tenantsRoot, tenantName, tenantDir, prompts });
   } else if (type === "Vault Connection") {
     created = await handleFlowVaultConnection({ tenantDir, tenantName, prompts });
+  } else if (type === "Event Stream") {
+    created = await handleEventStream(tenantDir, prompts);
   } else if (type === "API") {
     const templateDir = await selectTemplateOrBlank(
       prompts,
