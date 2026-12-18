@@ -91,4 +91,6 @@ passing the option, the way `aid-demo-trading-tech`'s `serve.ts` does.
 ## Dependencies
 
 Depends on `auth0-demo-core` and `express`/`express-session` only - running or deploying this app
-never needs `auth0-deploy-cli` or `auth0-checkmate` installed.
+never needs `auth0-checkmate` installed (used only by `validate`'s `event-streams` checks). Neither
+this app nor anything else in the project depends on `auth0-deploy-cli` anymore - removed entirely,
+along with the legacy export/import/deploy pipeline it backed.

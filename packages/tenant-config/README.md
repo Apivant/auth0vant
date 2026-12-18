@@ -5,17 +5,18 @@ The `demo init`, `demo validate`, `demo validate-list`, `demo pull`, `demo gener
 do with scaffolding a project, connecting it to a tenant, and managing that tenant's config as
 local files, outside of a push/deploy.
 
-`deploy` isn't part of this package - its logic still lives at the repo root (`src/deploy`) and is
-unaffected by it. See `projects/003 Restructure.md` for the full plan this package is part of.
+See `projects/003 Restructure.md` for the full plan this package is part of - including the legacy
+`auth0-deploy-cli`-based export/import/deploy pipeline (`src/deploy`, `src/scripts/`) it was built
+to replace. That pipeline was fully superseded by this package's own `pull`/`push`/`watch`/
+`generate` well before it was finally deleted, along with the `auth0-deploy-cli` dependency itself
+(confirmed unreachable from `bin/demo.ts`, this project's one real CLI entry point, before removal).
 
 See [`docs/commands/`](../../docs/commands/) for user-facing usage and flags for every command.
 Everything below is implementation detail, not the place to look for "what flags does X take."
 
-Both `pull` and `push` are built against this repo's own Management API client
-(`auth0-demo-core`), not `auth0-deploy-cli` - today's `src/scripts/export.ts`/`import.ts`/
-`refresh.ts` use that instead, and are unaffected by either command. `localEntityFiles.ts` (reading
-and writing a tenant's local `<entity>/<file>.json` files) is shared by both, so neither depends
-on the other - `watch` builds on the same pieces too (see
+Both `pull` and `push` are built against this repo's own Management API client (`auth0-demo-core`).
+`localEntityFiles.ts` (reading and writing a tenant's local `<entity>/<file>.json` files) is shared
+by both, so neither depends on the other - `watch` builds on the same pieces too (see
 [`docs/commands/watch.md`](../../docs/commands/watch.md)).
 
 Each entity module itself (not `pull`/`push`) is responsible for keeping live secrets and

@@ -50,7 +50,6 @@
   "dependencies": {
     "@auth0/auth0-checkmate": "^1.9.3",
     "auth0": "^7.8.0",
-    "auth0-deploy-cli": "github:joshcanhelp/auth0-deploy-cli#josh-main",
     "chalk": "^4.1.2",
     "cli-table3": "^0.6.5",
     "commander": "^12.0.0",

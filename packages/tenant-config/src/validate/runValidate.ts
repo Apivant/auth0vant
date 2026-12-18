@@ -20,7 +20,6 @@ import {
 import { validateClients } from "./entity-handlers/clients/index.js";
 import { validateCustomDomains } from "./entity-handlers/customDomain/index.js";
 import { validateDatabases } from "./entity-handlers/databases/index.js";
-import { validateEmailTemplates } from "./entity-handlers/emailTemplates/index.js";
 import { validateErrorPageTemplate } from "./entity-handlers/errorPageTemplate/index.js";
 import { validateEventStreams } from "./entity-handlers/eventStreams/index.js";
 import { validateResourceServers } from "./entity-handlers/resourceServers/index.js";
@@ -45,12 +44,17 @@ export interface ValidateOptions {
 // "event-streams" - a legacy, validate-only entity that predates the generic entityRegistry-driven
 // pull/push system and has no registry entry of its own (see reconcileTriggerBindings.ts). Only
 // about half of these have a dedicated branch below with real checks (clients, actions,
-// action-modules, attack-protection, custom-domains, database-connections, email-templates,
-// event-streams, pages, resource-servers, settings) - every other name here (grants, connections,
-// branding, branding-ulp, email-provider, mfa, phone-provider, phone-templates, prompts-partials,
-// prompts-text, triggers) is a known, intentional gap with no checks yet (see "agents/plans/012 Add
-// APIs (resource servers) and grants.md"), so it falls through loadAndValidate's final `return []`
-// below - still selectable and still reports "No issues found" rather than refusing to run at all.
+// action-modules, attack-protection, custom-domains, database-connections, event-streams, pages,
+// resource-servers, settings) - every other name here (grants, connections, branding,
+// branding-ulp, email-provider, email-templates, mfa, phone-provider, phone-templates,
+// prompts-partials, prompts-text, triggers) is a known, intentional gap with no checks yet (see
+// "agents/plans/012 Add APIs (resource servers) and grants.md"), so it falls through
+// loadAndValidate's final `return []` below - still selectable and still reports "No issues found"
+// rather than refusing to run at all. "email-templates" used to have real checks here too, against
+// the old auth0-deploy-cli-exported "emails/" directory shape - removed along with that dependency
+// (nothing writes that directory anymore, so they could never produce a finding again); see
+// "agents/plans/017 Add email and phone templates.md" for why they were already known-mismatched
+// with this project's own, newer "email-templates/<name>/metadata.json" shape even before that.
 const SUPPORTED_ENTITIES = [
   "clients",
   "actions",
@@ -93,14 +97,8 @@ function definitionsForEntity(
   return ENTITY_DEFINITIONS.find((d) => d.entity === key)?.definitions ?? {};
 }
 
-// auth0-deploy-cli's export directory names mostly match the entity keys above,
-// except email templates, which it writes to an "emails" directory.
-const ENTITY_DIRECTORY_NAMES: Partial<Record<SupportedEntity, string>> = {
-  "email-templates": "emails",
-};
-
 function entityDirPath(tenantDir: string, entity: SupportedEntity): string {
-  return join(tenantDir, ENTITY_DIRECTORY_NAMES[entity] ?? entity);
+  return join(tenantDir, entity);
 }
 
 function getEntityFiles(tenantDir: string, entity: SupportedEntity): string[] {
@@ -118,10 +116,18 @@ function getEntityFiles(tenantDir: string, entity: SupportedEntity): string[] {
     return readdirSync(dir).filter((f) => f.endsWith(".liquid") || f.endsWith(".json"));
   }
 
-  if (entity === "actions" || entity === "action-modules") {
-    // Metadata and code live together as <name>/metadata.json + <name>/code.js, not a flat
-    // <name>.json - join(dir, f) below still works unchanged since each entry here is already
-    // "<name>/metadata.json", relative to dir.
+  if (
+    entity === "actions" ||
+    entity === "action-modules" ||
+    entity === "email-templates"
+  ) {
+    // Metadata and code live together as <name>/metadata.json + a sidecar file (code.js for
+    // actions/action-modules, body.liquid for email-templates - entityRegistry.ts's own codeField
+    // entries), not a flat <name>.json - join(dir, f) below still works unchanged since each entry
+    // here is already "<name>/metadata.json", relative to dir. No dedicated validate branch reads
+    // email-templates further below (removed along with auth0-deploy-cli - see this file's own
+    // comment on SUPPORTED_ENTITIES above), so this is only ever used to detect whether any local
+    // records exist at all for it.
     return readdirSync(dir, { withFileTypes: true })
       .filter((entry) => entry.isDirectory())
       .map((entry) => join(entry.name, "metadata.json"));
@@ -235,18 +241,6 @@ async function loadAndValidate(
     });
     console.log(`Validating ${databases.length} database connection(s)...`);
     return validateDatabases(databases, tenantTag);
-  }
-
-  if (entity === "email-templates") {
-    const templatesByType: Record<string, unknown> = {};
-    for (const f of files) {
-      const type = f.replace(/\.json$/, "");
-      templatesByType[type] = JSON.parse(
-        readFileSync(join(entityDirPath(tenantDir, entity), f), "utf-8")
-      );
-    }
-    console.log(`Validating ${files.length} email template(s)...`);
-    return validateEmailTemplates(templatesByType, tenantTag);
   }
 
   if (entity === "event-streams") {

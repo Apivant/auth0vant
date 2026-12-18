@@ -2,7 +2,7 @@
 
 This module takes JSON-formatted Auth0 tenant configuration and runs it through a number of checks based on the entity type (client, action, etc.). The tenant configuration data is loaded into memory for the checks so configuration from files and API endpoints should be gathered first, then passed to this validator.
 
-This library uses [`auth0/auth0-checkmate`](https://github.com/auth0/auth0-checkmate/tree/main/analyzer/lib) for some of it's checks, then layers additional ones on top.
+This library uses [`auth0/auth0-checkmate`](https://github.com/auth0/auth0-checkmate/tree/main/analyzer/lib) for the `event-streams` checks (`entity-handlers/eventStreams/`), then layers additional ones on top. It's the one remaining checkmate-based entity - the equivalent `email-templates` checks were removed along with this project's `auth0-deploy-cli` dependency, since they read that dependency's own export directory shape (`emails/`), which nothing writes anymore.
 
 ## Code audience
 
@@ -27,7 +27,7 @@ flags, and what each one does.
 
 ## Entity discovery
 
-`runValidate.ts` only offers an entity if its auth0-deploy-cli export directory exists and has data - an entity with an empty or missing directory is silently skipped rather than shown as available. Most directory names match the entity name (`clients`, `custom-domains`, etc.), but email templates are the exception: auth0-deploy-cli exports them to an `emails` directory, not `email-templates`. This mapping lives in `runValidate.ts`'s `ENTITY_DIRECTORY_NAMES`.
+`runValidate.ts` only offers an entity if its local directory (named after the entity itself, e.g. `clients`, `custom-domains`) exists and has data - an entity with an empty or missing directory is silently skipped rather than shown as available.
 
 ## Skipping validations per tenant
 
@@ -39,7 +39,7 @@ A tenant can suppress specific findings via the `validate` key of its `.auth0van
   "validate": {
     "skipCodes": ["tenant_settings_no_support_url"],
     "skipInstances": {
-      "email_template_not_configured": ["Verification Code for Email MFA"]
+      "clients_missing_initiate_login_uri": ["Legacy Internal Tool"]
     },
     "skipHardcodedValues": ["https://internal-tool.example.com"],
     "skipHardcodedVariable": ["apiKey"]
@@ -48,7 +48,7 @@ A tenant can suppress specific findings via the `validate` key of its `.auth0van
 ```
 
 - `skipCodes` suppresses a code everywhere, for every instance, across the whole tenant.
-- `skipInstances` suppresses a code only for the named instances - the finding's `entityName` or `entityId` must match one of the listed identifiers. This is the way to, for example, accept that one specific email template isn't configured without silencing that check for every other template.
+- `skipInstances` suppresses a code only for the named instances - the finding's `entityName` or `entityId` must match one of the listed identifiers. This is the way to, for example, accept that one specific client is missing its `initiate_login_uri` without silencing that check for every other client.
 - `skipHardcodedValues`/`skipHardcodedVariable` are specific to the hardcoded-value checks
   (`actions_hard_coded_value_detected`, `databases_hard_coded_value_detected`) - they suppress a
   finding whenever the actual detected value or variable name matches one in the list, across

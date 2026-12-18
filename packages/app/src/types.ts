@@ -1,9 +1,12 @@
-import type { Client } from "auth0-deploy-cli/lib/tools/auth0/handlers/clients.js";
-import type { Connection as DeployConnection } from "auth0-deploy-cli/lib/tools/auth0/handlers/connections.js";
+import type { Client } from "auth0vant/packages/core/src/management-api/clients/index.js";
+import type { Connection as ManagementConnection } from "auth0vant/packages/core/src/management-api/connections/index.js";
 
 export type Auth0ClientType = "regular_web" | "spa" | "native" | "non_interactive";
 
-// Required fields from the Deploy CLI's Client type.
+// Required fields from the Management API's own Client type (auth0vant's own canonical type,
+// `Management.Client` under the hood - the exact shape `pull`/`push` already read/write these
+// tenant JSON files as, replacing an equivalent type this project previously borrowed from
+// auth0-deploy-cli, before that dependency was removed).
 // app_type and token_endpoint_auth_method are widened to string because values
 // are read from JSON files, not from a typed API response.
 export type Auth0Client = Omit<
@@ -27,7 +30,7 @@ export type Auth0Client = Omit<
     token_endpoint_auth_method: string;
   };
 
-export type Connection = DeployConnection;
+export type Connection = ManagementConnection;
 
 export interface TenantConfig {
   tenantDomain: string;
