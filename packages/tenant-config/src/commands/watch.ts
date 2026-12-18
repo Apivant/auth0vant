@@ -10,6 +10,7 @@ import {
   type SelectOption,
 } from "auth0vant/packages/core/src/index.js";
 import { bootstrapTenant } from "../bootstrapTenant.js";
+import { runGenerate } from "./generate.js";
 import type { Auth0ManagementApiClient, EntityDefinition } from "../entityRegistry.js";
 import {
   confirmAndRemoveMissingRecord,
@@ -394,6 +395,23 @@ async function runWatch(options: WatchOptions, prompts: PromptSession): Promise<
     );
   }
 
+  // Runs the same flow as a standalone `generate` against the tenant already being watched -
+  // reusing this session's own PromptSession, same as runValidateMenu above. A record this creates
+  // for an entity already being watched still gets its own fs event, so declining the "import now?"
+  // prompt below just leaves it to be picked up and deployed the normal way (auto-deploy, or a
+  // manual "Deploy" from this same menu) rather than needing a separate path here.
+  async function runGenerateMenu(): Promise<void> {
+    await runGenerate(
+      {
+        tenant: tenantName,
+        import: false,
+        skipImport: false,
+        blank: false,
+      },
+      prompts
+    );
+  }
+
   printDone(
     prompts,
     `Watching ${watchedEntityNames.join(", ")} in ${tenantDir}` +
@@ -438,8 +456,7 @@ async function runWatch(options: WatchOptions, prompts: PromptSession): Promise<
       printInfo(prompts, `Auto-deploy ${autoDeploy ? "enabled" : "disabled"}.`);
     }
     if (choice === "validate") await runValidateMenu();
-    if (choice === "generate")
-      printInfo(prompts, "Generate isn't wired into watch's menu yet.");
+    if (choice === "generate") await runGenerateMenu();
   }
 
   for (const timer of timers.values()) clearTimeout(timer);

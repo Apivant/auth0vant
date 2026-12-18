@@ -32,7 +32,7 @@ import {
 import { getTemplateTypes, getTemplatesForType } from "../generate/templateSelection.js";
 import { resolveTenantDomain } from "../resolveTenantDomain.js";
 
-interface GenerateOptions {
+export interface GenerateOptions {
   tenant?: string;
   dir?: string;
   import: boolean;
@@ -108,7 +108,9 @@ async function selectTemplateOrBlank(
   return choice ? join(templatesDir!, choice) : undefined;
 }
 
-async function runGenerate(
+// Exported so watch.ts's own "Generate" menu option can run the same flow against the tenant it's
+// already watching, reusing its own PromptSession - see watch.ts's runGenerateMenu.
+export async function runGenerate(
   options: GenerateOptions,
   prompts: PromptSession
 ): Promise<void> {
