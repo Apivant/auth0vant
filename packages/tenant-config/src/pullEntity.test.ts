@@ -34,6 +34,21 @@ const fakeSingletonEntity: EntityDefinition = {
   fileName: () => "settings",
 };
 
+const fakeActionLikeEntity: EntityDefinition = {
+  name: "actions",
+  displayName: "Actions",
+  list: async () => [],
+  get: async () => {
+    throw new Error("not used in this test");
+  },
+  create: async (_api, body) => body,
+  update: async (_api, _id, body) => body,
+  delete: async () => {},
+  identifierField: "id",
+  codeField: "code",
+  fileName: (record) => String(record.name),
+};
+
 const fakeOptionalSingletonEntity: EntityDefinition = {
   name: "branding-ulp",
   displayName: "Branding ULP",
@@ -144,6 +159,19 @@ describe("pullEntity", () => {
       await readFile(join(dir, "clients", "Old Name.json"), "utf-8")
     );
     expect(written).toEqual({ client_id: "abc123", name: "My App" });
+  });
+
+  it("collects a codeField record directory with no metadata.json into staleFiles instead of throwing", async () => {
+    dir = await mkdtemp(join(tmpdir(), "pull-test-"));
+    await mkdir(join(dir, "actions", "Custom Email Provider"), { recursive: true });
+    await writeFile(
+      join(dir, "actions", "Custom Email Provider", "code.js"),
+      "exports.onExecuteCustomEmailProvider = () => {};"
+    );
+
+    const result = await pullEntity(fakeApi, dir, fakeActionLikeEntity);
+
+    expect(result.staleFiles).toEqual(["Custom Email Provider"]);
   });
 
   it("writes a singleton straight to its one fixed file, with no staleFiles logic at all", async () => {

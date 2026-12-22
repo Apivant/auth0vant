@@ -14,16 +14,39 @@ function assertIncludedTriggerId(id: string): void {
   assert(!EXCLUDED_TRIGGER_IDS.includes(id), `"${id}" is not a "triggers" entity id.`);
 }
 
+// A binding straight off the live API carries a lot this local file doesn't need: its own
+// `trigger_id` (redundant - the file that holds it is already named after that trigger) and
+// `created_at`/`updated_at` (binding history nothing reads back), plus an embedded `action` that's
+// the action's *entire* record - code, current_version/deployed_version build history,
+// dependencies, modules, status, etc. - when the real action record already lives in its own
+// actions/<name>/metadata.json. Trimmed down to just what a human needs to recognize the binding
+// (its own `id`, `display_name`, and the action's `id`/`name`) *and* what toTriggerBindingRef below
+// still needs to push it: `id` is what lets an existing binding be re-specified unchanged by
+// `binding_id` rather than re-bound fresh by `action.id` (that fallback path is meant for a
+// genuinely new, hand-added entry - dropping `id` here would push every *existing* binding through
+// it instead), and `display_name` is sent to the API as-is on every push, so dropping it would
+// blank every binding's display name out. Used both after a pull (fetchTriggerRecord) and after a
+// push (updateTriggerRecord) - either one would otherwise write the untrimmed shape straight back
+// to disk.
+function trimBinding(binding: TriggerBinding): TriggerBinding {
+  return {
+    id: binding.id,
+    display_name: binding.display_name,
+    action: binding.action && { id: binding.action.id, name: binding.action.name },
+  };
+}
+
 // One record per trigger id, synthetic the same way mfaEntity.ts's records are - a trigger has no
 // id of its own in the sense entityRegistry.ts needs, just a fixed `trigger_id` the Management API
-// assigns (post-login, pre-user-registration, ...). `bindings` is exactly what
-// `api.triggers.listBindings()` already returns, unreshaped - array order is the trigger's live
+// assigns (post-login, pre-user-registration, ...). `bindings` is what `api.triggers.listBindings()`
+// returns, with each entry trimmed down (see trimBinding) - array order is still the trigger's live
 // execution order.
 async function fetchTriggerRecord(
   api: Auth0ManagementApiClient,
   triggerId: string
 ): Promise<Record<string, unknown>> {
-  return { trigger_id: triggerId, bindings: await api.triggers.listBindings(triggerId) };
+  const bindings = await api.triggers.listBindings(triggerId);
+  return { trigger_id: triggerId, bindings: bindings.map(trimBinding) };
 }
 
 // One record per trigger id the Management API currently supports, minus EXCLUDED_TRIGGER_IDS -
@@ -82,8 +105,10 @@ function toTriggerBindingRef(binding: TriggerBinding): TriggerBindingRef {
 // Replaces the trigger's entire live bindings list with what the local record now says - this is
 // the only way this project reorders or removes a binding (reconcileTriggerBindings.ts's own
 // auto-bind is additive-only and never touches this). Returns the response re-wrapped the same way
-// pull does, so the file written afterward reflects exactly what's now live (fresh binding ids,
-// etc.) - same "fetch the real result back" pattern pushEntity.ts relies on for every other entity.
+// pull does, trimmed the same way (see trimBinding) - so the file written afterward reflects
+// exactly what's now live (fresh binding ids, etc.) without reintroducing the untrimmed shape
+// pull already strips out - same "fetch the real result back" pattern pushEntity.ts relies on for
+// every other entity.
 export async function updateTriggerRecord(
   api: Auth0ManagementApiClient,
   triggerId: string,
@@ -98,9 +123,7 @@ export async function updateTriggerRecord(
     ? (body.bindings as TriggerBinding[])
     : [];
   const refs = bindings.map(toTriggerBindingRef);
+  const updated = await api.triggers.updateBindings(triggerId, refs);
 
-  return {
-    trigger_id: triggerId,
-    bindings: await api.triggers.updateBindings(triggerId, refs),
-  };
+  return { trigger_id: triggerId, bindings: updated.map(trimBinding) };
 }

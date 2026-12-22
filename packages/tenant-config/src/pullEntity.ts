@@ -80,7 +80,18 @@ export async function pullEntity(
 
   const staleFiles: string[] = [];
   for (const baseFileName of await localFileNames(tenantDir, entity)) {
-    const record = await readEntityRecord(tenantDir, entity, baseFileName);
+    // A local record the write loop above didn't touch (no remote record maps to it, by id or by
+    // fileName) and that we also can't read - missing/malformed metadata.json, e.g. a directory
+    // hand-copied in without one - can't be identified at all, so there's no "did its id survive
+    // on the tenant" question to ask. Treated the same as a confirmed-gone id: let the caller's
+    // confirmAndRemoveMissingRecord offer to delete it, rather than throwing here.
+    let record: Record<string, unknown>;
+    try {
+      record = await readEntityRecord(tenantDir, entity, baseFileName);
+    } catch {
+      staleFiles.push(baseFileName);
+      continue;
+    }
     const id = record[identifierField];
     if (typeof id === "string" && !remoteIds.has(id)) {
       staleFiles.push(baseFileName);
