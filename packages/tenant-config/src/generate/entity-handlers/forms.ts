@@ -2,6 +2,7 @@ import { strict as assert } from "node:assert";
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import type { PromptSession } from "auth0vant/packages/core/src/index.js";
+import { buildCrossReferenceMarker } from "../../crossReferenceMarkers.js";
 import { findEntityDefinition } from "../../entityRegistry.js";
 import {
   findNestedKeyValues,
@@ -16,9 +17,17 @@ export function deriveFormName(templateDir: string): string {
 
 interface FlowEntry {
   name: string;
-  id: string;
+  // Absent for a local flow that hasn't been imported yet - a sibling this same generate run (or
+  // an earlier one) created but hasn't pushed live. Still offered below - see resolveFlowPlaceholders.
+  id?: string;
 }
 
+// Every local flow file, real id or not - not just the already-imported ones. A flow created
+// moments earlier in the same solution run (see solutions.ts) has no real id yet, but is still the
+// right thing to reference: resolveFlowPlaceholders writes a cross-reference marker for one of
+// these instead of a real id, resolved generically once it's actually been imported (see
+// resolveCrossReferences.ts) - confirmed with the user, 2026-12-18, this needs to work the same way
+// whether the flow was generated standalone beforehand or alongside this form in one solution.
 function readFlows(flowsDir: string): FlowEntry[] {
   if (!existsSync(flowsDir)) return [];
   return readdirSync(flowsDir)
@@ -28,8 +37,8 @@ function readFlows(flowsDir: string): FlowEntry[] {
         string,
         unknown
       >;
-      if (typeof flow.name !== "string" || typeof flow.id !== "string") return [];
-      return [{ name: flow.name, id: flow.id }];
+      if (typeof flow.name !== "string") return [];
+      return [{ name: flow.name, id: typeof flow.id === "string" ? flow.id : undefined }];
     });
 }
 
@@ -66,9 +75,12 @@ async function resolveFlowPlaceholders(
   for (const value of existingValues) {
     const flow = await prompts.select(
       `Which flow does ${describePlaceholder(value)} map to?`,
-      flows.map((f) => ({ label: `${f.name} (${f.id})`, value: f }))
+      flows.map((f) => ({
+        label: f.id ? `${f.name} (${f.id})` : `${f.name} (not yet imported)`,
+        value: f,
+      }))
     );
-    replacements.set(value, flow.id);
+    replacements.set(value, flow.id ?? buildCrossReferenceMarker("flows", flow.name));
   }
 
   return replaceNestedKeyValues(template, "flow_id", replacements) as Record<

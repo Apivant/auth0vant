@@ -2,12 +2,20 @@ import { strict as assert } from "node:assert";
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { PromptSession } from "auth0vant/packages/core/src/index.js";
+import { buildCrossReferenceMarker } from "../../crossReferenceMarkers.js";
 import { findEntityDefinition } from "../../entityRegistry.js";
 import type { CreatedRecord } from "../offerToImportCreated.js";
+import type { ResolvedClient } from "./clients.js";
 
 interface ClientEntry {
   name: string;
-  client_id: string;
+  // Absent for a local client that hasn't been imported yet - a sibling this same generate run
+  // created but hasn't pushed live (e.g. a Client + Grant pair bundled into the same Solution -
+  // see solutions.ts). Still offered below - see handleGrant's own selection prompt, which writes
+  // a cross-reference marker for one of these instead of a real client_id, resolved generically
+  // once it's actually been imported (resolveCrossReferences.ts) - broadened the same way, and for
+  // the same reason, as forms.ts's/flows.ts's own placeholder resolvers.
+  client_id?: string;
 }
 
 function readClients(clientsDir: string): ClientEntry[] {
@@ -18,9 +26,13 @@ function readClients(clientsDir: string): ClientEntry[] {
         string,
         unknown
       >;
-      if (typeof client.name !== "string" || typeof client.client_id !== "string")
-        return [];
-      return [{ name: client.name, client_id: client.client_id }];
+      if (typeof client.name !== "string") return [];
+      return [
+        {
+          name: client.name,
+          client_id: typeof client.client_id === "string" ? client.client_id : undefined,
+        },
+      ];
     });
 }
 
@@ -100,14 +112,16 @@ export async function handleGrant(
   );
 
   const clients = readClients(clientsDir);
-  assert(clients.length > 0, "No clients with a client_id found. Import a client first.");
+  assert(clients.length > 0, "No local clients found. Generate or import one first.");
 
   const options = clients.map((c) => ({
-    label: `${c.name} (${c.client_id})`,
+    label: c.client_id ? `${c.name} (${c.client_id})` : `${c.name} (not yet imported)`,
     value: c,
   }));
 
   const selected = await prompts.select("Select a client:", options);
+  const selectedClientId =
+    selected.client_id ?? buildCrossReferenceMarker("clients", selected.name);
 
   const outputFileName = templateFileName
     ? templateFileName.replace("Client Name", selected.name)
@@ -137,7 +151,7 @@ export async function handleGrant(
 
     output = {
       ...template,
-      client_id: selected.client_id,
+      client_id: selectedClientId,
       audience: (template.audience as string).replace("{{TENANT_DOMAIN}}", tenantDomain),
       scope,
     };
@@ -147,7 +161,7 @@ export async function handleGrant(
       ...(canCreateUsers ? ["create:users"] : []),
       ...(canDeleteUsers ? ["delete:users"] : []),
     ];
-    output = { client_id: selected.client_id, audience, scope };
+    output = { client_id: selectedClientId, audience, scope };
   }
 
   if (!existsSync(grantsDir)) {
@@ -156,6 +170,88 @@ export async function handleGrant(
 
   writeFileSync(outputPath, JSON.stringify(output, null, 2) + "\n");
   console.log(`\nCreated: ${outputPath}`);
+
+  const entity = findEntityDefinition("grants");
+  if (!entity) throw new Error('"grants" isn\'t registered in entityRegistry.ts');
+  return [{ entity, baseFileName: outputFileName.replace(/\.json$/, "") }];
+}
+
+interface LocalGrant {
+  client_id?: string;
+  audience?: string;
+  scope?: string[];
+}
+
+function readLocalGrants(grantsDir: string): LocalGrant[] {
+  if (!existsSync(grantsDir)) return [];
+  return readdirSync(grantsDir)
+    .filter((f) => f.endsWith(".json"))
+    .map((f) => JSON.parse(readFileSync(join(grantsDir, f), "utf-8")) as LocalGrant);
+}
+
+// For a "Grant" Solution entry declaring `matchExisting: true` (see solutions.ts) - unlike
+// handleGrant above (which always prompts for which client and lets the user trim
+// create:users/delete:users scopes by hand), this is for a Grant already tied to one specific,
+// already-resolved client (`forClient` in solution.json - see solutions.ts's own pairing of a
+// Client entry with the Grant entry that follows it): offers every already-local grant for that
+// exact client/audience that already covers the template's own scope, or creates a new one from
+// the template verbatim (its own scope, not trimmed) if nothing matches. A not-yet-imported
+// client (no real client_id yet - this same run just created it) can never have an existing grant
+// to match against, so matching is skipped entirely in that case, straight to creating one.
+export async function resolveOrCreateGrantForClient(
+  templateDir: string,
+  tenantDir: string,
+  client: ResolvedClient,
+  tenantDomain: string,
+  prompts: PromptSession
+): Promise<CreatedRecord[]> {
+  const templateFileName = readdirSync(templateDir).filter((f) => f.endsWith(".json"))[0];
+  assert(
+    templateFileName,
+    `No template JSON found in template directory: ${templateDir}`
+  );
+
+  const template = JSON.parse(
+    readFileSync(join(templateDir, templateFileName), "utf-8")
+  ) as Record<string, unknown>;
+  const audience = (template.audience as string).replace(
+    "{{TENANT_DOMAIN}}",
+    tenantDomain
+  );
+  const scope = (template.scope ?? []) as string[];
+
+  if (client.client_id) {
+    const matches = readLocalGrants(join(tenantDir, "grants")).filter(
+      (grant) =>
+        grant.client_id === client.client_id &&
+        grant.audience === audience &&
+        scope.every((s) => grant.scope?.includes(s))
+    );
+    if (matches.length > 0) {
+      const useExisting = await prompts.confirm(
+        `"${client.name}" already has a grant for "${audience}" covering this scope - use it ` +
+          "instead of creating a new one?"
+      );
+      if (useExisting) {
+        console.log(`Using existing grant for: ${client.name}`);
+        return [];
+      }
+    }
+  }
+
+  const clientId = client.client_id ?? buildCrossReferenceMarker("clients", client.name);
+  const outputFileName = templateFileName.replace("Client Name", client.name);
+  const grantsDir = join(tenantDir, "grants");
+  const outputPath = join(grantsDir, outputFileName);
+  assert(!existsSync(outputPath), `File already exists: ${outputPath}`);
+
+  if (!existsSync(grantsDir)) {
+    mkdirSync(grantsDir, { recursive: true });
+  }
+
+  const output = { ...template, client_id: clientId, audience, scope };
+  writeFileSync(outputPath, JSON.stringify(output, null, 2) + "\n");
+  console.log(`Created: ${outputPath}`);
 
   const entity = findEntityDefinition("grants");
   if (!entity) throw new Error('"grants" isn\'t registered in entityRegistry.ts');

@@ -192,6 +192,13 @@ export interface EntityDefinition {
   // and push read back out of the file already on disk, and what `import` checks for to decide
   // whether a local file is new. Only optional for a singleton, which has no identifier at all.
   identifierField?: string;
+  // Optional: the field a cross-reference marker (crossReferenceMarkers.ts, e.g.
+  // "$$forms:My Form$$") matches against on *this* entity's own records, when it's the entity
+  // being pointed at - defaults to identifierField when unset. Most entities are never referenced
+  // this way and leave it unset; "forms"/"flows"/"flow-vault-connections" set it to "name", since
+  // nothing else in this project ever names one of these by id (a human - or a template - always
+  // knows it by name; see forms.ts's/flows.ts's own flow_id/connection_id resolution).
+  referenceMatchField?: string;
   // Optional: names a field (e.g. "code" for actions/action-modules) whose value is real inline
   // source from the Management API, but lives on disk as its own sidecar file next to
   // metadata.json instead of inline - metadata.json itself needs no property for this at all; the
@@ -305,6 +312,14 @@ export const ENTITY_REGISTRY: EntityDefinition[] = [
         : withLocalUrls;
     },
     identifierField: "client_id",
+    // Set for the first time 2026-12-18, for grants.ts's/requirements.ts's own cross-reference
+    // marker ("$$clients:My App$$") - a grant naming a not-yet-imported sibling client has nothing
+    // else to match it by. Known limitation, accepted rather than solved here (see plan 015): a
+    // client's own `name` isn't guaranteed unique in Auth0 the way a Form's/Flow's effectively is
+    // in this project's own usage - resolveCrossReferences.ts picks the first live match, so an
+    // ambiguous name could resolve to the wrong client. Low risk for the cases this is built for
+    // (a client this same run just created), not yet guarded against for a hand-authored one.
+    referenceMatchField: "name",
     clearArraysOnClone: [
       "callbacks",
       "allowed_logout_urls",
@@ -495,26 +510,6 @@ export const ENTITY_REGISTRY: EntityDefinition[] = [
         string,
         unknown
       >;
-    },
-    identifierField: "id",
-    codeField: "code",
-    hasSecrets: true,
-    fileName: (record) => String(record.name),
-  },
-  {
-    name: "actions",
-    displayName: "Actions",
-    list: (api) => api.actions.list(),
-    get: (api, id) => api.actions.get(id),
-    // Same cast-through-unknown reasoning as action-modules above.
-    create: (api, body) => api.actions.create(body as unknown as CreateActionParams),
-    update: (api, id, body) =>
-      api.actions.update(id, body as unknown as UpdateActionParams),
-    delete: (api, id) => api.actions.delete(id),
-    resolveReferences: (api, record) => resolveActionModuleReferences(api, record),
-    publishAfterWrite: async (api, id, record) => {
-      if (record.all_changes_deployed !== true) return undefined;
-      return (await api.actions.deploy(id)) as unknown as Record<string, unknown>;
     },
     identifierField: "id",
     codeField: "code",
@@ -793,6 +788,7 @@ export const ENTITY_REGISTRY: EntityDefinition[] = [
     // "flows" exists, not here. See management-api/flow-vault-connections/README.md.
     delete: (api, id) => api.flowVaultConnections.delete(id),
     identifierField: "id",
+    referenceMatchField: "name",
     fileName: (record) => String(record.name),
   },
   {
@@ -815,6 +811,7 @@ export const ENTITY_REGISTRY: EntityDefinition[] = [
     // own assertNoFormReferencesFlow. See management-api/flows/README.md.
     delete: (api, id) => api.flows.delete(id),
     identifierField: "id",
+    referenceMatchField: "name",
     fileName: (record) => String(record.name),
   },
   {
@@ -832,13 +829,49 @@ export const ENTITY_REGISTRY: EntityDefinition[] = [
       api.forms.update(id, body as unknown as UpdateFormParams) as unknown as Promise<
         Record<string, unknown>
       >,
-    // No is_system-style guard here, and no cross-entity constraint either - nothing references a
-    // form by id (forms sit at the top of this project's three Flows-related entities' dependency
-    // order). See management-api/forms/README.md.
+    // No is_system-style guard here, and nothing references a form by a real id - forms sit at the
+    // top of this project's three Flows-related entities' dependency order. An Action can still
+    // reference one, but only ever by name via a "$$forms:..$$" cross-reference marker (an
+    // Action's code calling api.prompt.render(formId) needs the Form's real id, confirmed with the
+    // user 2026-12-18 - see crossReferenceMarkers.ts/resolveCrossReferences.ts and the "actions"
+    // entry just below, moved here specifically for this), never a structured field on the form
+    // itself. See management-api/forms/README.md.
     delete: (api, id) => api.forms.delete(id),
     identifierField: "id",
+    referenceMatchField: "name",
     fileName: (record) => String(record.name),
   },
+  {
+    name: "actions",
+    displayName: "Actions",
+    list: (api) => api.actions.list(),
+    get: (api, id) => api.actions.get(id),
+    // Same cast-through-unknown reasoning as action-modules above.
+    create: (api, body) => api.actions.create(body as unknown as CreateActionParams),
+    update: (api, id, body) =>
+      api.actions.update(id, body as unknown as UpdateActionParams),
+    delete: (api, id) => api.actions.delete(id),
+    resolveReferences: (api, record) => resolveActionModuleReferences(api, record),
+    publishAfterWrite: async (api, id, record) => {
+      if (record.all_changes_deployed !== true) return undefined;
+      return (await api.actions.deploy(id)) as unknown as Record<string, unknown>;
+    },
+    identifierField: "id",
+    codeField: "code",
+    hasSecrets: true,
+    fileName: (record) => String(record.name),
+  },
+  // Moved here from right after "action-modules" (2026-12-18): orderEntitiesByDependency
+  // (commands/push.ts) and localEntityNames (localEntityFiles.ts) both use this array's own
+  // registration order as the one dependency order a multi-entity push/import/generate run follows
+  // - "actions" needs to come after "flow-vault-connections"/"flows"/"forms" (an Action can
+  // reference a Form by id, via api.prompt.render(), through a cross-reference marker only
+  // resolvable once that Form has actually been imported - see the "forms" entry's own comment
+  // above) and before "event-streams" (which needs a real action_id, already the case before this
+  // move). Still after "action-modules" (resolveActionModuleReferences.ts's own requirement),
+  // unaffected by this move since action-modules sits well before the Flows trio too. Confirmed
+  // with the user this is a real, previously-unencoded ordering bug, not a style preference - see
+  // plan 015's own "Scope broadened" section for the concrete example that depends on it.
   {
     name: "event-streams",
     displayName: "Event Streams",

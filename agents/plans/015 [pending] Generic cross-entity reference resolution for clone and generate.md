@@ -203,20 +203,41 @@ hypothetical.
 
 **This also reopens the marker-format question with a concrete constraint, not just a style
 preference**: `readEntityRecord` (`localEntityFiles.ts`) loads a `codeField` entity's sidecar
-content as a plain string property on the record (`record[entity.codeField] = code`) - exactly
-what `keywordPlaceholders.ts`'s `walk()` already recurses into for `##NAME##` resolution,
+content as a plain string property on the record (`record[entity.codeField] = code`) - the same
+string content `keywordPlaceholders.ts`'s `walk()` recurses into for `##NAME##` resolution,
 confirmed by reading it this session. A reference embedded inside an Action's `code.js` (like the
 Form id above) is *not* a structured JSON field the `crossReferences: { field, refEntityName,
-refMatchField }[]` shape (as drafted) can target - it's free text inside a source-code string. For
-this case specifically, only a **sentinel string** marker (something a template author could write
-directly in `code.js`, e.g. `api.prompt.render("##FORM_REF:Testing##")`, scanned the same
-recursive-string-walk way `##NAME##` already is) can work at all - a wrapped-object marker
-(`{ "$cloneRef": {...} }`) has nowhere to live inside a code string. This doesn't necessarily mean
-the *entire* generic mechanism must be sentinel-based (grants' `client_id`/`audience` are still
-plain structured JSON fields, where either shape would work) - but it does mean the
-code-embedded-reference case needs the sentinel approach regardless, so whatever's chosen for the
-field-based case should probably be the same convention rather than maintaining two parallel marker
-systems.
+refMatchField }[]` shape (as drafted) can target - it's free text inside a source-code string, so
+only a sentinel-string marker (not a wrapped object, which has nowhere to live inside code text)
+can represent it at all.
+
+**User's correction, same session: don't reuse/extend `##NAME##`'s own convention for this -
+`##NAME##` shouldn't be treated as meaningful inside code-field/code-map content in the first
+place.** Reasoning given: each tenant has its own isolated environment, so there's nothing
+legitimately "dynamic" that belongs inside a committed `code.js`/custom-script/liquid file; a real
+secret already has its own home (an entity's own secrets management, e.g. Actions' `secrets[]`,
+populated from the JSON file, not inlined into source). Checked this session: **zero existing
+`##NAME##`-style placeholders in any code sidecar file across either repo** (`code.js`, custom
+database scripts, `.liquid`) - only ever appears in plain JSON fields (e.g.
+`attack-protection/captcha.json`'s reCAPTCHA secret). So narrowing (or removing) `##NAME##`
+resolution to JSON-field content only, excluding `codeField`/`nestedCodeFields`/`codeMapPath`
+sidecars entirely, costs nothing found in either repo today - flagging as its own small, separate
+cleanup item (same weight as the `is_system` clone gap and the `actions` registry-position fix
+above), not something to bundle invisibly into the cross-reference work. The entities with a code
+sidecar today, for whoever picks this up: `action-modules`/`actions` (`code`), `database-connections`
+(`codeMapPath: ["options", "customScripts"]`), `pages` (`html`), `branding-ulp`/`email-templates`/
+`phone-templates` (`body`), `prompts-partials` (`nestedCodeFields`).
+
+**The new cross-reference marker gets its own, distinct sentinel family instead: `$$NAME$$`
+(double-dollar), the user's own suggestion.** Deliberately not `##NAME##`-shaped, so the two never
+need to coexist or be told apart in the same scan, and specifically chosen to **not collide with
+Terraform's own `${...}` interpolation syntax** - relevant because this same tenant content already
+has a Terraform-generation path elsewhere in this project (plan 002), so anything written into a
+record (JSON field or code sidecar alike) needs to stay inert to HCL's own templating. `$$...$$`
+(no curly braces) doesn't match `${...}` (dollar + curly brace) under any reasonable reading, so
+this is safe. This marker is now the *only* thing a code sidecar should ever need resolved - no
+secrets, no other "dynamic" values live there per the correction above, just a cross-entity
+reference like `api.prompt.render("$$REF:forms:Testing$$")`.
 
 Separately, the live-vs-local-file resolver question from the original design fork still stands on
 its own merits regardless of this ordering correction: a plain live-tenant lookup by `refMatchField`
@@ -267,19 +288,19 @@ required.
 
 ## Open questions, not decided - resolve these before writing code
 
-- **Marker format**: leaning sentinel string, not wrapped-object - now for a concrete reason, not
-  just convention-matching. The Action-renders-Form case (see "Scope broadened" above) needs a
-  reference embedded inside a `code.js` string, which only a sentinel can do at all (a wrapped
-  `{ "$cloneRef": {...} }` object has nowhere to live inside source text) - so at least one real
-  case forces the sentinel approach regardless of what's chosen for grants' plain structured
-  fields, and using the same convention for both avoids maintaining two marker systems. Still open:
-  the exact delimiter. It **must not match `PLACEHOLDER_PATTERN`** (`##[A-Za-z0-9_]+##`) -
-  `resolvePlaceholders` runs *before* `resolveReferences` in both `pushSingleFile`/
-  `importSingleFile`, so a sentinel shaped like `##NAME##` would be caught and rejected as an unset
-  env var before `resolveReferences` ever sees it. Also open: whether this reuses
-  `keywordPlaceholders.ts`'s existing `walk()`/scan machinery directly (a second pattern it also
-  recognizes) or needs its own, given the two now need to coexist in the same string without
-  colliding.
+- **Marker format**: mostly decided this session (see "Scope broadened" above) - a sentinel string
+  shaped `$$...$$` (the user's own suggestion), a deliberately distinct family from `##NAME##`
+  rather than an extension of it, and confirmed to not collide with Terraform's own `${...}`
+  interpolation syntax (this content also feeds a Terraform-generation path, plan 002). This also
+  sidesteps the `PLACEHOLDER_PATTERN` collision risk noted earlier (`resolvePlaceholders` running
+  before `resolveReferences`) for free, since `$$...$$` was never a `##NAME##` shape to begin with.
+  Still open: (1) the exact internal encoding between the delimiters - something like
+  `$$REF:refEntityName:matchValue$$`, but the separator choice (`:` vs. something else) needs
+  checking against real `matchValue`s that might contain a colon themselves (e.g. a resource
+  server's `identifier`, often a URL); (2) whether this gets its own small scanner module
+  (mirroring `keywordPlaceholders.ts`'s shape but a separate file, now that `##NAME##` itself is
+  being narrowed to JSON-field-only - see the correction above) or lives inside the
+  `crossReferences`-resolution code directly without a shared scanning utility at all.
 - **Ordering**: not resolved for either flow, corrected this session (see "Scope broadened" above
   for the full story - the earlier draft of this plan wrongly assumed `solution.json`'s manifest
   order was self-enforcing; it isn't). What already exists and should likely be reused for both:
@@ -336,4 +357,270 @@ required.
   value the rest of the system - `readGrants.ts`, `generate/entity-handlers/grants.ts` - already
   depends on).
 
-## Status: plan only, not started
+## An alternative idea, raised but not built: declarative needs in solution.json
+
+User's own idea, 2026-12-18, floated while reviewing the build below: instead of (or alongside) a
+template embedding a bare cross-reference marker and leaving resolution entirely to import time,
+`solution.json` could declare what an entry *needs* up front - either pointing at something
+specific, or saying "I need something of this shape - select from existing or create one in this
+shape." Recorded here for a future session, not built: what actually got built (see "Built" below)
+turned out not to need this for the Forms/Flows/Actions proving case, since deferring resolution
+entirely to import time (a live-tenant lookup, same as actions' own modules[]) already covers both
+"combined in a solution" and "generated alone" with no solution.json schema change and no
+generate-time prompting at all. This idea would matter more for a case this session's build doesn't
+cover - e.g. a solution that wants to offer "pick an existing Client or create a new one" as an
+explicit, generate-time choice (closer to event-streams.ts's own `selectDestinationAction`) rather
+than silently deferring to whatever exists when the record is later imported.
+
+**Concrete example the user gave, 2026-12-18 (second session):** a `Solution` saying "needs an M2M
+client with a Management API grant that includes scope X" as a *requirement* - shape-based, not a
+specific named template - and letting the person generating it either pick an existing Client+Grant
+combination on their tenant that already satisfies it, or have the generator create a new one (a
+`Client` + `Grant`, wired together) on the spot. This is a bigger step up from this plan's own
+marker mechanism: a marker still names one specific sibling by name; this wants to name a *shape*
+("an M2M client with this scope on this API") and search/offer/create against it. Two real,
+already-working pieces in `auth0-templates`/`handleGrant` this would build on rather than start
+from scratch: `Grant > Management API > User Management`'s own template (audience already uses
+`{{TENANT_DOMAIN}}` for the Management API's known shape) and `handleGrant`'s own
+already-imported-client picker - what's missing is `Grant`/`Client` ever being part of a `Solution`
+at all (`solutions.ts`'s `writeEntity` only knows `Action`/`Flow`/`Form` today), plus the actual
+shape-matching/offer-or-create logic. Documented in `auth0-templates/README.md`'s own "Known gaps /
+ideas for later" section too, since a template author would hit this same gap from that side. Not
+designed in any more detail than this - flagging for a future session, not this one.
+
+**Built the same session - first attempt rejected by the user, rebuilt correctly on the second
+attempt. See "Built, part 2, attempt 1" and "attempt 2" below - read both, the rejection is as
+informative as the fix.**
+
+## Built (2026-12-18)
+
+Prototyped and proven end-to-end against `auth0-templates`' own
+`Solution > Form > Email OTP Verification` (an Action, three Flows, and a Form - the user's own
+suggested proving case, chosen over grants/resource-servers since it's a live, already-broken
+example touching both the "combined in a solution" and "generated alone" requirements at once).
+**Grants/resource-servers and clone are still not done** - see "Not built yet" below.
+
+- **`entityRegistry.ts`**: moved `actions` to between `forms` and `event-streams` (previously sat
+  before `flow-vault-connections`/`flows`/`forms` entirely - a real, confirmed bug, not a style
+  preference; see "Scope broadened" above for the concrete `api.prompt.render(formId)` example that
+  depends on the fix). Added `EntityDefinition.referenceMatchField` (defaults to `identifierField`
+  when unset), set to `"name"` on `forms`, `flows`, and `flow-vault-connections` - the field a
+  cross-reference marker matches against when one of these is the entity being pointed at.
+- **`crossReferenceMarkers.ts`** (new): the `$$<entityName>:<matchValue>$$` sentinel the user
+  proposed, deliberately a different family from `##NAME##` (not an extension of it - see that
+  file's own comment for why, and the correction below) and confirmed not to collide with
+  Terraform's `${...}` syntax. `buildCrossReferenceMarker`/`findCrossReferences`/
+  `resolveCrossReferenceMarkers` - a self-describing marker needs no per-field declaration to know
+  what entity it points at, unlike the `crossReferences: { field, refEntityName, refMatchField }[]`
+  EntityDefinition shape sketched in "Rough shape" above, which turned out to be unnecessary for
+  this proving case (still potentially relevant for clone - see "Not built yet").
+- **`resolveCrossReferences.ts`** (new): the generic resolver - finds every marker in a record
+  (JSON field or code-sidecar string alike), looks up `refEntityName` in `ENTITY_REGISTRY`, queries
+  the *live destination tenant* (`entity.list(api)`) for a record whose `referenceMatchField` (or
+  `identifierField`) matches, substitutes the real id. Same "query live, not a local file" approach
+  `resolveActionModuleReferences.ts` already uses for modules - deliberately not the
+  read-the-destination-local-file approach floated earlier in this plan, since querying live works
+  uniformly for clone's cross-tenant case, generate's "pick an existing record" case, and generate's
+  same-batch-sibling case, provided the referenced entity is imported before the referencing one -
+  which `orderEntitiesByDependency`/`ENTITY_REGISTRY` order already guarantees for push/import, and
+  which `solutions.ts`'s own fix (next item) now guarantees for generate too. Wired into
+  `pushEntity.ts`'s `pushSingleFile`/`importSingleFile`, unconditionally, for every entity, right
+  after each entity's own `resolveReferences` (if it has one) - a no-op for the overwhelming
+  majority of records, which carry no marker.
+- **`generate/entity-handlers/solutions.ts`**: `handleSolution()` now sorts a manifest's entries (or
+  the no-manifest directory-listing fallback) by `ENTITY_REGISTRY` position before writing/importing
+  them, instead of trusting `solution.json`'s own listed order or (worse) `readdirSync`'s
+  alphabetical fallback order. Confirmed this was a live bug, not hypothetical:
+  `Solution > Form > Testing` has no `solution.json` at all, and alphabetical order puts its Action
+  before its Form - backwards. New regression test in `solutions.test.ts` reproduces
+  `Solution > Form > Email OTP Verification`'s own manifest (Action listed first, then three Flows,
+  then the Form - also backwards) and asserts the corrected order.
+- **`generate/entity-handlers/forms.ts`/`flows.ts`**: `resolveFlowPlaceholders`/
+  `resolveConnectionPlaceholder` broadened to offer a local Flow/Vault-Connection file even when it
+  has no real id yet (a same-batch sibling, or just not yet imported for any other reason) - not
+  just already-imported ones, which is all they accepted before. Substitutes a real id when one
+  exists, a cross-reference marker when it doesn't - previously this asserted/failed outright
+  ("no local flows exist yet") whenever every candidate was unimported, which is exactly the state
+  a solution's own Flows are in immediately after `solutions.ts` writes them and before anyone
+  imports them.
+- **`auth0-templates`**: migrated
+  `Action > Post-Login > Render Email Verification Form/code.js`'s existing, totally inert
+  `%%FORM:Email OTP Verification%%` placeholder (confirmed zero engine support anywhere for the
+  `%%...%%` convention - this is what the user meant by "that placeholder was how this was handled
+  originally") to `$$forms:Email Verification with OTP$$` (also fixing a pre-existing name mismatch -
+  the old placeholder said "Email OTP Verification," the Form's real directory name is
+  "Email Verification with OTP"). No change needed to `actions.ts`'s own `writeAction` - it already
+  copies a template's `code.js` byte-for-byte with no scanning, so the marker passes straight
+  through to the local file untouched, for both the solution and standalone-generate paths equally,
+  and is only ever resolved once, generically, at import time.
+- **Why "combined in a solution" and "generated alone" needed no separate code paths**: resolution
+  is deferred entirely to import time and is driven purely by the marker's own self-describing
+  content - generate itself never tries to resolve a marker, whether the record came from a
+  solution run or a standalone `generate` invocation. The only thing that differs between the two is
+  whether a matching local file happens to exist yet, which `resolveCrossReferences` doesn't care
+  about at all (it only ever looks at the live tenant). This fell out of the design rather than
+  being deliberately engineered for - worth flagging for whoever extends this to clone/grants, since
+  it may not hold there the same way (clone's write-time marker-ification step, unlike generate's
+  template-authored one, needs the `crossReferences`-style per-entity declaration this proving case
+  didn't need).
+- **Verification**: full `tenant-config` suite (92 files / 874 tests), typecheck, and lint all pass.
+  New tests: `crossReferenceMarkers.test.ts`, `resolveCrossReferences.test.ts`, plus new cases in
+  `solutions.test.ts` covering the dependency-order fix (including the real Email OTP Verification
+  manifest shape). Not run against a live tenant - no credentials available this session: a full
+  `generate`/`push --import` dry run against a real Auth0 tenant is still worth doing before calling
+  this production-ready.
+
+## Built, part 2, attempt 1 (2026-12-18, same day) - rejected, see attempt 2 below
+
+The user's own idea from the "alternative idea" section above, picked up the same session once the
+Forms/Flows/Actions proving case landed: "needs an M2M client with a Management API grant that
+includes scope X" as a declarative requirement, not a specific named template - "let's go for it."
+
+Built a new `generate/entity-handlers/requirements.ts`: a single `"Requirement > ..."` manifest
+entry, dispatched by its own declared `type` (only `"m2m-grant"`), that owned BOTH matching an
+existing M2M client+grant pair AND creating a new Client+Grant pair together if nothing matched.
+
+**Rejected by the user immediately after review**: "I'm not sure this is right. I think each
+component needs to be defined as a specific entity, with a fallback shape... I don't want to create
+a whole new thing that combines primitives." The combined `"Requirement > ..."` type was exactly
+that - a new, synthetic concept bundling Client+Grant together, instead of Client and Grant each
+independently knowing how to resolve themselves. Deleted `requirements.ts` and its test entirely,
+along with the `SolutionEntryOptions extends RequirementOptions` / `"Requirement"` dispatch branch
+in `solutions.ts` - see attempt 2 for what replaced it. Recording this here, not just overwriting
+it, because the distinction (one combined type vs. two self-resolving entities) is the actual
+design lesson, not an implementation detail - a future similar case should default to "extend the
+existing entities" before reaching for a new combined concept.
+
+## Built, part 2, attempt 2 (2026-12-18, same session): `matchExisting`/`forClient`
+
+The corrected design, per the user's own spec: "there should be a client of type m2m. If there is
+not one in the tenant, create a new one (using an existing template). Then there is a grant for
+that client with certain scopes for the Management API. If that doesn't exist, then create that
+(using an existing template)." Each of `Client` and `Grant` stays its own `writeEntity` branch in
+`solutions.ts`, each independently capable of "match an existing one of this shape, else fall back
+to creating one from this same entry's own named template" - no new entity type, no new vocabulary
+of "shapes" declared separately from the template itself.
+
+- **`generate/entity-handlers/clients.ts`**: new `resolveOrCreateClient(templateDir, tenantDir,
+  name, prompts)` - reads the entry's own `client.json` template, checks already-imported local
+  clients for one of the same "type" (`app_type` exact match when the template declares one,
+  `grant_types` - every one the template declares must be present, candidate may have more), offers
+  a match or creates one via the existing `writeClient`. The match *shape* comes from the template
+  itself, not a separately-authored criteria block in `solution.json` - avoids a second place the
+  same information could drift out of sync. Returns a `ResolvedClient` (`{ name, client_id? }`,
+  `client_id` absent for a freshly-created one) for a paired Grant entry to consume.
+- **`generate/entity-handlers/grants.ts`**: new `resolveOrCreateGrantForClient(templateDir,
+  tenantDir, client: ResolvedClient, tenantDomain, prompts)` - reads the Grant entry's own template
+  (audience/scope, `{{TENANT_DOMAIN}}` substituted the normal way), checks local grants for the
+  *given* client already covering that audience/scope, offers a match or writes a new grant
+  pointing at the resolved client (its real `client_id`, or a `$$clients:<name>$$` marker if it was
+  just created and has none yet). Deliberately not reusing `handleGrant`'s own interactive
+  client-picker/scope-trimming prompts - this path already knows which client it's for and which
+  scope the template wants, nothing to ask.
+- **`generate/entity-handlers/solutions.ts`**: `writeEntity` gained a `resolvedClients: Map<string,
+  ResolvedClient>` parameter, threaded through both call sites in `handleSolution` - a Client entry
+  with `matchExisting: true` resolves itself and records its result there, keyed by its own manifest
+  entry name; a Grant entry with `matchExisting: true` requires `forClient` (asserts clearly if
+  missing, or if it names a Client entry that doesn't exist/hasn't resolved yet) and looks its
+  client up in that same map. `Client` sorting before `Grant` in `SOLUTION_ENTITY_NAMES` is what
+  guarantees the Client is always resolved by the time its Grant's turn comes. A Client/Grant entry
+  *without* `matchExisting` behaves exactly as before (plain `writeClient`/`handleGrant`) - this is
+  additive, not a behavior change for existing manifests.
+- **`entityRegistry.ts`**: `clients.referenceMatchField: "name"` - carried over unchanged from
+  attempt 1, still needed for the same reason (a cross-reference marker to a not-yet-imported
+  client has nothing else to match by), with the same known, accepted name-uniqueness caveat.
+- **Free regression fix, also carried over from attempt 1**: `auth0-templates`' own
+  `Solution > Generate users for backend testing` lists a `Client > Web Application (embedded)` +
+  `Grant > Management API > User Management` pair (plain, no `matchExisting`) and generated nothing
+  at all before `Client`/`Grant` existed as `writeEntity` branches. Still fixed, independent of
+  which design attempt added the branches.
+- **`auth0-templates/README.md`**: the `Requirement` subsection replaced with
+  `matchExisting`/`forClient`, including a short note on why the combined-type attempt was
+  rejected (so a template author reads the same lesson, not just the current mechanism). "Known
+  gaps" updated to reference the final design, not the rejected one.
+- **Verification**: full `tenant-config` suite (92 files / 891 tests - one fewer file than attempt 1
+  since `requirements.test.ts` is gone), typecheck, and lint all pass. New tests:
+  `resolveOrCreateClient` cases in `clients.test.ts` (match-and-use, shape-mismatch-so-create,
+  nothing-local-so-create-without-asking, explicit-create-over-a-match),
+  `resolveOrCreateGrantForClient` cases in `grants.test.ts` (match-and-use, decline-and-create,
+  scope-mismatch-so-create, not-yet-imported-client-skips-matching-entirely), and
+  `solutions.test.ts` cases covering the Client-then-Grant pairing itself (including both forClient
+  error cases). Not run against a live tenant - same caveat as part 1 above.
+
+## Not built yet
+
+- **Grants/resource-servers + clone** - the original proving case this plan started from
+  (`client_id`/`audience` pointing at `clients`/`resource-servers`) is untouched. The generic pieces
+  (`crossReferenceMarkers.ts`/`resolveCrossReferences.ts`) should cover import-time resolution for
+  these too (`clients.referenceMatchField` is now set - see "Built, part 2" above;
+  `resource-servers` still needs one, likely `identifier`, with the known-shape-vs-custom-audience
+  sub-case flagged earlier) - what's still missing is clone's own *write-time* marker-ification step
+  (there's no template authoring a marker by hand for clone's case the way there is for generate's -
+  clone has to invent one from a plain id field it finds), which is where the
+  `crossReferences: { field, refEntityName }[]` declarative `EntityDefinition` field from
+  "Rough shape" above still looks needed, not yet added.
+- **The `is_system` clone gap** (resource-servers/grants cloning a built-in record that can never be
+  created) - still open, independent of everything above, flagged twice already in this plan.
+- **`matchExisting` is Client/Grant-only** - nothing else in `solutions.ts` supports it; could
+  generalize to other entity types later if a similar need comes up, not attempted here (keeping
+  scope to what was actually asked for, per the same "don't build a new combined thing" lesson).
+- **A live-tenant smoke test** of any built feature's full `generate` -> `push --import` path -
+  everything above is unit-tested, nothing has been run against a real Auth0 tenant yet.
+
+## `auth0-templates` content audit (2026-12-18, same session)
+
+After "Built, part 2, attempt 2" landed, the user asked to adjust the existing templates to fit the
+new shape and "make sure they all make sense" - not just the one Client+Grant case, but a broader
+pass. Found and fixed, all in `auth0-templates` (not this repo):
+
+- **`Solution > Generate users for backend testing`** is now the real-world `matchExisting`/
+  `forClient` example: its `Client > Web Application (embedded)` entry gained `matchExisting: true`,
+  its `Grant > Management API > User Management` entry gained `matchExisting: true` +
+  `forClient: "Client > Web Application (embedded)"`. Also fixed a real, independent bug found along
+  the way: that Client's own `client.json` was missing `client_credentials` from `grant_types`, even
+  though the Solution's own README says it needs both - without that fix, `matchExisting`'s shape
+  check could never have matched anything. **Known tradeoff, called out in that Solution's own
+  README**: `resolveOrCreateGrantForClient` has no equivalent to `handleGrant`'s own interactive
+  create:users/delete:users scope-trim prompt, so generating this Solution now always grants the
+  template's full scope verbatim - narrowing it means editing the generated grant file by hand
+  afterward, not answering a prompt before. Judgment call, not re-confirmed with the user before
+  making it - flagging here in case they'd rather have kept the prompt and skipped matchExisting
+  on the Grant specifically (the Client half doesn't have this tradeoff).
+- **A second, real, already-broken solution found**: `Solution > Form > Change Email with
+  Verification`'s own `solution.json` referenced `"Flow > Verify OTP & Update User"` - a directory
+  that doesn't exist at all (`existsSync` would have failed this entire Solution's generation
+  outright). The repo had two similarly-named real directories -
+  `Flow > Verify OTP & Update User Email` (an orphaned, buggy duplicate - its own boolean condition
+  referenced `actions.verify_otp.valid`, which doesn't match its own action's real id
+  `verify_otp_for_email_change` - confirmed unreferenced by anything else in the repo) and
+  `Flow > Verify OTP & Update User Email Verified` (the correct, bug-fixed one, already proven by
+  the Email OTP Verification solution). Pointed the manifest at the correct one and deleted the
+  orphaned duplicate.
+- **The same `%%FORM:...%%`-style ad hoc placeholder bug, found in three more Actions** beyond the
+  one already fixed in "Built" above (`Render Change Email Form`, migrated to
+  `$$forms:Change Email with Verification$$` this round) - a broader audit for the *general* shape
+  of this bug (any Action hardcoding a real `ap_...` form id instead of a marker) turned up three
+  more, all now migrated: `Solution > Form > Testing` (`$$forms:Testing$$`),
+  `Solution > Form > Progressive Profiling` (`$$forms:Profile Update$$`), and
+  `Solution > MFA Management`'s `[MFA01] Set MFA - Step 2` (`$$forms:Delete MFA$$`, confirmed by its
+  own log message "Rendering delete MFA form").
+- **One left deliberately unfixed**: `Solution > ULP > Terms and Conditions`'s own
+  `Action > Pre-Registration > T&C Required` has the identical hardcoded-form-id shape
+  (`api.prompt.render("ap_8n6SRpVXLhLi6aYLqkugxb")`), but there's no Terms & Conditions `Form > ...`
+  template anywhere in the repo to point a marker at - a genuine missing-content gap, not a
+  convention mismatch, so left as-is rather than fabricating a marker with nothing real behind it.
+  Documented in `auth0-templates/README.md`'s own "Known gaps" section.
+- A couple of cosmetic `flow_id` hint-text mismatches (casing, and the same
+  "Verify OTP & Update User" vs. "...Email Verified" naming drift) fixed in both
+  `Form > Change Email with Verification/form.json` and `Form > Email Verification with
+  OTP/form.json` - never broke anything (resolved via interactive prompt either way), just
+  confusing to read.
+- **Six of the nine Solutions in the repo use a different, already-supported packaging convention**
+  - no `solution.json` at all, instead nesting their own private `Action > .../Flow > .../Form > ...`
+  copies directly inside the Solution's own directory (`handleSolution`'s own no-manifest
+  subdirectory-scan fallback, already fixed for ordering in "Built" above). Confirmed none of these
+  six have any `Client`/`Grant` content, so `matchExisting`/`forClient` doesn't apply to any of them
+  - nothing to change there.
+
+## Status: partially built (generate's Forms/Flows/Actions proving case, and Client/Grant
+`matchExisting`/`forClient` pairing) - grants/resource-servers and clone not started

@@ -10,6 +10,7 @@ import {
   readEntityRecord,
   writeEntityRecord,
 } from "./localEntityFiles.js";
+import { resolveCrossReferences } from "./resolveCrossReferences.js";
 import { restoreSecretsValues } from "./secretsMerge.js";
 
 // A single-file push/import's result - `published` is entity.publishAfterWrite's own raw response
@@ -138,9 +139,10 @@ export async function pushSingleFile(
     env,
     `${entity.name}/${baseFileName}`
   );
-  const withReferences = entity.resolveReferences
+  const withEntityReferences = entity.resolveReferences
     ? await entity.resolveReferences(api, resolved)
     : resolved;
+  const withReferences = await resolveCrossReferences(api, withEntityReferences);
   const toUpdate = entity.beforeUpdate
     ? entity.beforeUpdate(tenantDir, withReferences)
     : withReferences;
@@ -253,9 +255,10 @@ export async function importSingleFile(
     env,
     `${entity.name}/${baseFileName}`
   );
-  const withReferences = entity.resolveReferences
+  const withEntityReferences = entity.resolveReferences
     ? await entity.resolveReferences(api, resolved)
     : resolved;
+  const withReferences = await resolveCrossReferences(api, withEntityReferences);
   // Guaranteed defined - only a singleton lacks create, and that's already ruled out above.
   const created = await entity.create!(api, withReferences);
   const withCreatedSecrets = entity.hasSecrets

@@ -2,6 +2,7 @@ import { strict as assert } from "node:assert";
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import type { PromptSession } from "auth0vant/packages/core/src/index.js";
+import { buildCrossReferenceMarker } from "../../crossReferenceMarkers.js";
 import { findEntityDefinition } from "../../entityRegistry.js";
 import {
   findNestedKeyValues,
@@ -16,9 +17,14 @@ export function deriveFlowName(templateDir: string): string {
 
 interface VaultConnectionEntry {
   name: string;
-  id: string;
+  // Absent for a local connection that hasn't been imported yet - see readVaultConnections and
+  // forms.ts's identical FlowEntry.id for the same reasoning on the Forms/Flows side of this.
+  id?: string;
 }
 
+// Every local vault connection file, real id or not - broadened the same way, and for the same
+// reason, as forms.ts's own readFlows (see that file's comment): a connection can be a same-batch
+// sibling this run hasn't imported yet, not just an already-live one.
 function readVaultConnections(vaultConnectionsDir: string): VaultConnectionEntry[] {
   if (!existsSync(vaultConnectionsDir)) return [];
   return readdirSync(vaultConnectionsDir)
@@ -27,9 +33,13 @@ function readVaultConnections(vaultConnectionsDir: string): VaultConnectionEntry
       const connection = JSON.parse(
         readFileSync(join(vaultConnectionsDir, f), "utf-8")
       ) as Record<string, unknown>;
-      if (typeof connection.name !== "string" || typeof connection.id !== "string")
-        return [];
-      return [{ name: connection.name, id: connection.id }];
+      if (typeof connection.name !== "string") return [];
+      return [
+        {
+          name: connection.name,
+          id: typeof connection.id === "string" ? connection.id : undefined,
+        },
+      ];
     });
 }
 
@@ -63,10 +73,15 @@ async function resolveConnectionPlaceholder(
 
   const connection = await prompts.select(
     "Which vault connection does this flow use?",
-    connections.map((c) => ({ label: `${c.name} (${c.id})`, value: c }))
+    connections.map((c) => ({
+      label: c.id ? `${c.name} (${c.id})` : `${c.name} (not yet imported)`,
+      value: c,
+    }))
   );
 
-  const replacements = new Map(existingValues.map((value) => [value, connection.id]));
+  const connectionRef =
+    connection.id ?? buildCrossReferenceMarker("flow-vault-connections", connection.name);
+  const replacements = new Map(existingValues.map((value) => [value, connectionRef]));
   return replaceNestedKeyValues(template, "connection_id", replacements) as Record<
     string,
     unknown

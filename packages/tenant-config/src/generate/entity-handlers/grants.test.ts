@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { PromptSession } from "auth0vant/packages/core/src/index.js";
-import { handleGrant } from "./grants.js";
+import { handleGrant, resolveOrCreateGrantForClient } from "./grants.js";
 
 vi.mock("node:fs", () => ({
   existsSync: vi.fn(),
@@ -216,6 +216,25 @@ describe("handleGrant", () => {
     });
   });
 
+  it("writes a cross-reference marker when the selected client has no client_id yet", async () => {
+    const newClient = { name: "New M2M App" };
+    mockExistsSync.mockImplementation(
+      (path) => typeof path === "string" && path.endsWith("clients")
+    );
+    mockReaddirSync.mockReturnValue(["New M2M App.json"] as never);
+    mockReadFileSync.mockReturnValue(JSON.stringify(newClient));
+
+    await handleGrant(
+      "/tenants/demo",
+      undefined,
+      "demo.us.auth0.com",
+      fakePrompts({ text: "https://api.example.com" })
+    );
+
+    const [, contents] = mockWriteFileSync.mock.calls[0]!;
+    expect(JSON.parse(contents as string).client_id).toBe("$$clients:New M2M App$$");
+  });
+
   it("creates the grants directory if it doesn't exist yet", async () => {
     mockExistsSync.mockImplementation(
       (path) => typeof path === "string" && path.endsWith("clients")
@@ -232,6 +251,135 @@ describe("handleGrant", () => {
 
     expect(mockMkdirSync).toHaveBeenCalledWith("/tenants/demo/grants", {
       recursive: true,
+    });
+  });
+});
+
+describe("resolveOrCreateGrantForClient", () => {
+  const grantTemplate = {
+    client_id: "Client Name",
+    audience: "https://{{TENANT_DOMAIN}}/api/v2/",
+    scope: ["read:users", "update:users"],
+  };
+
+  function stub(localGrants: Record<string, unknown>[]): void {
+    mockExistsSync.mockImplementation(
+      (path) => typeof path === "string" && path.endsWith("grants")
+    );
+    mockReaddirSync.mockImplementation((dir) => {
+      if (typeof dir !== "string") return [] as never;
+      if (dir.endsWith("grants")) {
+        return localGrants.map((_, i) => `grant${i}.json`) as never;
+      }
+      return ["Client Name-Auth0 Management API.json"] as never;
+    });
+    mockReadFileSync.mockImplementation((path) => {
+      if (typeof path !== "string") return "{}";
+      if (path.includes("Client Name-Auth0 Management API.json")) {
+        return JSON.stringify(grantTemplate);
+      }
+      const index = localGrants.findIndex((_, i) => path.includes(`grant${i}.json`));
+      return index >= 0 ? JSON.stringify(localGrants[index]) : "{}";
+    });
+  }
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("offers an existing grant for this exact client/audience covering the template's scope", async () => {
+    stub([
+      {
+        client_id: "client-abc",
+        audience: "https://demo.us.auth0.com/api/v2/",
+        scope: ["read:users", "update:users", "extra:scope"],
+      },
+    ]);
+    const prompts = {
+      confirm: vi.fn().mockResolvedValue(true),
+    } as unknown as PromptSession;
+
+    const created = await resolveOrCreateGrantForClient(
+      "/templates/Grant > Management API",
+      "/tenants/demo",
+      { name: "Existing App", client_id: "client-abc" },
+      "demo.us.auth0.com",
+      prompts
+    );
+
+    expect(created).toEqual([]);
+    expect(mockWriteFileSync).not.toHaveBeenCalled();
+  });
+
+  it("creates a new grant when the user declines the existing match", async () => {
+    stub([
+      {
+        client_id: "client-abc",
+        audience: "https://demo.us.auth0.com/api/v2/",
+        scope: ["read:users", "update:users"],
+      },
+    ]);
+    const prompts = {
+      confirm: vi.fn().mockResolvedValue(false),
+    } as unknown as PromptSession;
+
+    const created = await resolveOrCreateGrantForClient(
+      "/templates/Grant > Management API",
+      "/tenants/demo",
+      { name: "Existing App", client_id: "client-abc" },
+      "demo.us.auth0.com",
+      prompts
+    );
+
+    expect(mockWriteFileSync).toHaveBeenCalled();
+    expect(created).toEqual([
+      {
+        entity: expect.objectContaining({ name: "grants" }),
+        baseFileName: "Existing App-Auth0 Management API",
+      },
+    ]);
+  });
+
+  it("does not match a grant missing a required scope, and creates one from the template", async () => {
+    stub([
+      {
+        client_id: "client-abc",
+        audience: "https://demo.us.auth0.com/api/v2/",
+        scope: ["read:users"],
+      },
+    ]);
+    const prompts = { confirm: vi.fn() } as unknown as PromptSession;
+
+    const created = await resolveOrCreateGrantForClient(
+      "/templates/Grant > Management API",
+      "/tenants/demo",
+      { name: "Existing App", client_id: "client-abc" },
+      "demo.us.auth0.com",
+      prompts
+    );
+
+    expect(prompts.confirm).not.toHaveBeenCalled();
+    expect(created).toHaveLength(1);
+  });
+
+  it("skips matching entirely and creates one, pointing at a cross-reference marker, for a not-yet-imported client", async () => {
+    stub([]);
+    const prompts = { confirm: vi.fn() } as unknown as PromptSession;
+
+    await resolveOrCreateGrantForClient(
+      "/templates/Grant > Management API",
+      "/tenants/demo",
+      { name: "New M2M App" },
+      "demo.us.auth0.com",
+      prompts
+    );
+
+    expect(prompts.confirm).not.toHaveBeenCalled();
+    const [, contents] = mockWriteFileSync.mock.calls[0]!;
+    expect(JSON.parse(contents as string)).toEqual({
+      client_id: "$$clients:New M2M App$$",
+      audience: "https://demo.us.auth0.com/api/v2/",
+      scope: ["read:users", "update:users"],
     });
   });
 });
