@@ -8,7 +8,7 @@ renderer. A project wires these into its own `serve.ts` and runs it directly (`t
 
 Builds the Express app - session, static files, locals, and tenant-aware client middleware - and
 registers three routes that never vary across demos: `/` (the client list), `/error-page`, and
-`/admin`. `/static` serves the project's own root `_static/` directory (no-op if it doesn't exist),
+`/admin`. `/static` serves the project's own `app/static/` directory (no-op if it doesn't exist),
 shared across every tenant and never reloaded on an `/admin` switch. Returns:
 
 | Key                           | What it is                                                       |

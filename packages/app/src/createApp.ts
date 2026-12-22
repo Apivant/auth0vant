@@ -161,7 +161,7 @@ export async function createApp() {
 
   // Shared across every tenant, not reloaded on an /admin switch - unlike TENANT_DIR, there's
   // only one of these per running process, regardless of how many tenants it can switch between.
-  const staticDir = path.join(projectRoot, "_static");
+  const staticDir = path.join(projectRoot, "app", "static");
   const staticMiddleware: RequestHandler = existsSync(staticDir)
     ? express.static(staticDir)
     : (_req, _res, next) => next();
