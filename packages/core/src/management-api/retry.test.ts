@@ -1,22 +1,115 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { calculateBackoffDelay, DEFAULT_MAX_RETRIES, retryOn429 } from "./retry.js";
+import {
+  calculateFallbackBackoffDelay,
+  DEFAULT_MAX_RETRIES,
+  isApproachingLimit,
+  millisecondsUntilReset,
+  parseRateLimitHeaders,
+  retryOn429,
+  type RateLimitInfo,
+} from "./retry.js";
 
-describe("calculateBackoffDelay", () => {
+function headersWith(
+  overrides: Partial<
+    Record<"x-ratelimit-limit" | "x-ratelimit-remaining" | "x-ratelimit-reset", string>
+  >
+): Headers {
+  return new Headers(overrides);
+}
+
+describe("parseRateLimitHeaders", () => {
+  it("reads limit, remaining, and reset off the response headers", () => {
+    const headers = headersWith({
+      "x-ratelimit-limit": "10",
+      "x-ratelimit-remaining": "2",
+      "x-ratelimit-reset": "1700000000",
+    });
+
+    expect(parseRateLimitHeaders(headers)).toEqual({
+      limit: 10,
+      remaining: 2,
+      resetEpochSeconds: 1700000000,
+    });
+  });
+
+  it("returns undefined when any header is missing", () => {
+    const headers = headersWith({
+      "x-ratelimit-limit": "10",
+      "x-ratelimit-remaining": "2",
+    });
+
+    expect(parseRateLimitHeaders(headers)).toBeUndefined();
+  });
+
+  it("returns undefined when a header isn't a valid non-negative number", () => {
+    const headers = headersWith({
+      "x-ratelimit-limit": "10",
+      "x-ratelimit-remaining": "not-a-number",
+      "x-ratelimit-reset": "1700000000",
+    });
+
+    expect(parseRateLimitHeaders(headers)).toBeUndefined();
+  });
+});
+
+describe("millisecondsUntilReset", () => {
+  it("returns the gap between now and the reset timestamp, in milliseconds", () => {
+    const info: RateLimitInfo = {
+      limit: 10,
+      remaining: 0,
+      resetEpochSeconds: 1700000010,
+    };
+
+    expect(millisecondsUntilReset(info, 1700000000 * 1000)).toBe(10000);
+  });
+
+  it("never goes negative when the reset time has already passed", () => {
+    const info: RateLimitInfo = {
+      limit: 10,
+      remaining: 0,
+      resetEpochSeconds: 1700000000,
+    };
+
+    expect(millisecondsUntilReset(info, 1700000010 * 1000)).toBe(0);
+  });
+});
+
+describe("isApproachingLimit", () => {
+  it("is true once remaining drops to the slow-down ratio of limit", () => {
+    expect(isApproachingLimit({ limit: 10, remaining: 2, resetEpochSeconds: 0 })).toBe(
+      true
+    );
+  });
+
+  it("is false while remaining is still above the slow-down ratio", () => {
+    expect(isApproachingLimit({ limit: 10, remaining: 3, resetEpochSeconds: 0 })).toBe(
+      false
+    );
+  });
+
+  it("is false when limit is 0, rather than dividing by zero", () => {
+    expect(isApproachingLimit({ limit: 0, remaining: 0, resetEpochSeconds: 0 })).toBe(
+      false
+    );
+  });
+});
+
+describe("calculateFallbackBackoffDelay", () => {
   it("doubles the base delay per attempt, within the jitter range", () => {
     // attempt 1: base 500, window (501, 750]
-    const attempt1 = calculateBackoffDelay(1);
+    const attempt1 = calculateFallbackBackoffDelay(1);
     expect(attempt1).toBeGreaterThanOrEqual(501);
     expect(attempt1).toBeLessThanOrEqual(750);
 
     // attempt 2: base 1000, window (1001, 1250]
-    const attempt2 = calculateBackoffDelay(2);
+    const attempt2 = calculateFallbackBackoffDelay(2);
     expect(attempt2).toBeGreaterThanOrEqual(1001);
     expect(attempt2).toBeLessThanOrEqual(1250);
   });
 
   it("caps at the max delay once doubling would exceed it", () => {
     // attempt 6: base 500 * 2^5 = 16000, which would exceed the 10000ms cap
-    expect(calculateBackoffDelay(6)).toBe(10000);
+    expect(calculateFallbackBackoffDelay(6)).toBe(10000);
   });
 });
 
@@ -52,8 +145,8 @@ describe("retryOn429", () => {
     await expect(promise).resolves.toBe("ok");
     expect(action).toHaveBeenCalledTimes(3);
     expect(onRetry).toHaveBeenCalledTimes(2);
-    expect(onRetry).toHaveBeenNthCalledWith(1, 1, expect.any(Number));
-    expect(onRetry).toHaveBeenNthCalledWith(2, 2, expect.any(Number));
+    expect(onRetry).toHaveBeenNthCalledWith(1, 1, expect.any(Number), undefined);
+    expect(onRetry).toHaveBeenNthCalledWith(2, 2, expect.any(Number), undefined);
   });
 
   it("gives up and throws after maxRetries 429s", async () => {
@@ -85,5 +178,19 @@ describe("retryOn429", () => {
 
     await expect(promise).rejects.toEqual({ status: 429 });
     expect(action).toHaveBeenCalledTimes(DEFAULT_MAX_RETRIES + 1);
+  });
+
+  it("waits exactly until the bucket resets when the error carries rateLimit info", async () => {
+    const rateLimit: RateLimitInfo = { limit: 10, remaining: 0, resetEpochSeconds: 0 };
+    vi.setSystemTime(0);
+    const error = { status: 429, rateLimit: { ...rateLimit, resetEpochSeconds: 5 } };
+    const action = vi.fn().mockRejectedValueOnce(error).mockResolvedValue("ok");
+    const onRetry = vi.fn();
+
+    const promise = retryOn429(action, { onRetry });
+    await vi.runAllTimersAsync();
+
+    await expect(promise).resolves.toBe("ok");
+    expect(onRetry).toHaveBeenCalledWith(1, 5000, error.rateLimit);
   });
 });

@@ -5,8 +5,13 @@ import { ManagementApiError } from "./api-client.js";
 const mockFetch = vi.fn();
 vi.stubGlobal("fetch", mockFetch);
 
-function makeResponse(body: unknown, status = 200) {
-  return { ok: status < 400, status, json: () => Promise.resolve(body) };
+function makeResponse(body: unknown, status = 200, headers: Record<string, string> = {}) {
+  return {
+    ok: status < 400,
+    status,
+    headers: new Headers(headers),
+    json: () => Promise.resolve(body),
+  };
 }
 
 describe("createManagementApiClient", () => {
@@ -131,6 +136,168 @@ describe("createManagementApiClient", () => {
 
       await expect(promise).rejects.toThrow(ManagementApiError);
       expect(mockFetch).toHaveBeenCalledTimes(2); // the initial attempt + 1 retry
+    });
+
+    it("waits exactly until X-RateLimit-Reset instead of guessing a backoff", async () => {
+      vi.setSystemTime(0);
+      mockFetch
+        .mockResolvedValueOnce(
+          makeResponse({ message: "Too Many Requests" }, 429, {
+            "x-ratelimit-limit": "10",
+            "x-ratelimit-remaining": "0",
+            "x-ratelimit-reset": "5",
+          })
+        )
+        .mockResolvedValueOnce(makeResponse(undefined, 204));
+
+      const api = createManagementApiClient({
+        domain: "my-tenant.us.auth0.com",
+        token: "fake-token",
+      });
+
+      const promise = api.clients.delete("abc123");
+      await vi.advanceTimersByTimeAsync(4999);
+      expect(mockFetch).toHaveBeenCalledTimes(1); // still waiting for the reset
+
+      await vi.advanceTimersByTimeAsync(1);
+      await expect(promise).resolves.toBeUndefined();
+      expect(mockFetch).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  describe("proactive slow-down", () => {
+    beforeEach(() => {
+      vi.useFakeTimers();
+      vi.setSystemTime(0);
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    // 20% of a limit of 10 is 2, so a response reporting 2 remaining crosses the threshold.
+    it("pauses the next request until the bucket resets once remaining is 20% of limit", async () => {
+      mockFetch
+        .mockResolvedValueOnce(
+          makeResponse(undefined, 204, {
+            "x-ratelimit-limit": "10",
+            "x-ratelimit-remaining": "2",
+            "x-ratelimit-reset": "5",
+          })
+        )
+        .mockResolvedValueOnce(makeResponse(undefined, 204));
+
+      const api = createManagementApiClient({
+        domain: "my-tenant.us.auth0.com",
+        token: "fake-token",
+      });
+
+      await api.clients.delete("abc123");
+
+      const secondCall = api.clients.delete("def456");
+      await vi.advanceTimersByTimeAsync(4999);
+      expect(mockFetch).toHaveBeenCalledTimes(1); // second request still paused
+
+      await vi.advanceTimersByTimeAsync(1);
+      await expect(secondCall).resolves.toBeUndefined();
+      expect(mockFetch).toHaveBeenCalledTimes(2);
+    });
+
+    it("does not pause while remaining is comfortably above the slow-down ratio", async () => {
+      mockFetch.mockResolvedValue(
+        makeResponse(undefined, 204, {
+          "x-ratelimit-limit": "10",
+          "x-ratelimit-remaining": "9",
+          "x-ratelimit-reset": "5",
+        })
+      );
+
+      const api = createManagementApiClient({
+        domain: "my-tenant.us.auth0.com",
+        token: "fake-token",
+      });
+
+      await api.clients.delete("abc123");
+      await expect(api.clients.delete("def456")).resolves.toBeUndefined();
+      expect(mockFetch).toHaveBeenCalledTimes(2);
+    });
+
+    // The actual bug this is a regression test for: a caller (e.g. pullEntity.ts's
+    // mapWithConcurrency pool) can fire several requests before any of them gets a response back -
+    // a check that only runs after a response arrives can't stop requests already in flight.
+    // Firing three calls back-to-back without awaiting in between reproduces that same dispatch
+    // order (each call runs synchronously up to its own first await before the next one starts).
+    it("gates a concurrent burst off a single prior response, not just sequential calls", async () => {
+      mockFetch
+        .mockResolvedValueOnce(
+          makeResponse(undefined, 204, {
+            "x-ratelimit-limit": "10",
+            "x-ratelimit-remaining": "3",
+            "x-ratelimit-reset": "5",
+          })
+        )
+        .mockResolvedValue(makeResponse(undefined, 204));
+
+      const api = createManagementApiClient({
+        domain: "my-tenant.us.auth0.com",
+        token: "fake-token",
+      });
+
+      // Seed a known bucket state: remaining 3 of 10, just above the 20%-of-10 = 2 threshold.
+      await api.clients.delete("seed");
+      mockFetch.mockClear();
+
+      // Dispatched together, the same way a concurrency pool fires several workers at once:
+      // the 1st reservation decrements 3 -> 2 and fires immediately (not yet at the threshold);
+      // the 2nd decrements 2 -> 1, crosses it, and pauses before firing; the 3rd, reserved in the
+      // same synchronous burst, sees that pause already set and waits it out too.
+      const burst = [
+        api.clients.delete("a"),
+        api.clients.delete("b"),
+        api.clients.delete("c"),
+      ];
+
+      await vi.advanceTimersByTimeAsync(0);
+      expect(mockFetch).toHaveBeenCalledTimes(1); // only the un-paused first request has fired
+
+      await vi.advanceTimersByTimeAsync(5000);
+      await Promise.all(burst);
+      expect(mockFetch).toHaveBeenCalledTimes(3);
+    });
+
+    // Regression test: a 429 is often the *only* signal this process ever gets that the bucket is
+    // empty (e.g. nothing successful has come back yet, or a whole concurrent batch got
+    // rate-limited together) - excluding 429 data from lastKnownRateLimit meant every later
+    // request kept firing blind into more 429s instead of learning from the one that already
+    // happened, which was the actual real-world bug this is a test for.
+    it("learns the bucket is empty from a 429 response alone, so the next request backs off instead of firing blind", async () => {
+      vi.setSystemTime(0);
+      mockFetch
+        .mockResolvedValueOnce(
+          makeResponse({ message: "Too Many Requests" }, 429, {
+            "x-ratelimit-limit": "10",
+            "x-ratelimit-remaining": "0",
+            "x-ratelimit-reset": "5",
+          })
+        )
+        .mockResolvedValue(makeResponse(undefined, 204));
+
+      const api = createManagementApiClient({
+        domain: "my-tenant.us.auth0.com",
+        token: "fake-token",
+        maxRetries: 0, // only care about this failed call's effect on the next one, not its retry
+      });
+
+      await expect(api.clients.delete("first")).rejects.toThrow(ManagementApiError);
+      mockFetch.mockClear();
+
+      const secondCall = api.clients.delete("second");
+      await vi.advanceTimersByTimeAsync(4999);
+      expect(mockFetch).not.toHaveBeenCalled(); // paused before dispatching, not fired blind
+
+      await vi.advanceTimersByTimeAsync(1);
+      await expect(secondCall).resolves.toBeUndefined();
+      expect(mockFetch).toHaveBeenCalledTimes(1);
     });
   });
 });

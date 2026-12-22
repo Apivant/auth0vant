@@ -199,24 +199,48 @@ and `agents/plans/013 Add prompts custom text.md` for why this was added (a stal
 shipped before this check existed). This is also enforced as a path-scoped rule - see
 `.claude/rules/openapi-entity-sync.md`.
 
-## Rate limit handling (built 2026-12-06)
+## Rate limit handling (built 2026-12-06, made header-driven 2026-12-22)
 
-`retry.ts`'s `retryOn429` wraps every `api-client.ts` request - a 429 is retried with exponential
-backoff + jitter, up to `maxRetries` (default 3, overridable via `ManagementApiClientOptions`).
-Previously this was named as "the one part of `auth0-deploy-cli` worth porting" but undesigned;
-rather than guessing at deploy-cli's own implementation, the actual port source turned out to be
-the official `auth0` npm package's own `retry()` (`node_modules/auth0/dist/cjs/lib/retry.js`) -
-deploy-cli's `ManagementClient` gets 429-retry for free from that SDK (via its `maxRetries`
-constructor option), it's not deploy-cli's own code. That SDK's real behavior is pure exponential
-backoff with jitter (500ms base, doubling, capped at 10s), blind to the `X-RateLimit-*` response
-headers - no `Retry-After` support, despite that being an earlier guess in this file. No
-concurrency-pool/frequency-cap was added (deploy-cli's own `client.ts` throttle, separate from the
-SDK's retry) - nothing in `packages/tenant-config` issues concurrent requests today (every push/pull
-loop is sequential), so there's nothing yet for a proactive cap to protect against; revisit if that
-changes. Lives inside `request()` itself (not a separate composable wrapper like `paginateAll`) -
-unlike pagination, a 429 can hit any call (get/list/create/update/delete alike), so baking it into
-the one shared executor means every existing and future call site gets it for free, with nothing
-to additionally wire in.
+`retry.ts` is written to be read on its own as a reference for how to handle Auth0 Management API
+rate limiting - following Auth0's own published guidance
+(https://auth0.com/docs/troubleshoot/customer-support/operational-policies/rate-limit-policy/rate-limit-use-cases)
+rather than a blind retry curve. Every response carries `X-RateLimit-Limit`/`-Remaining`/`-Reset`
+headers; `api-client.ts`'s `request()` uses them two ways:
+
+- **Proactively**: `reserveBucketSlot()` (closure state inside `createManagementApiClient`, not
+  inside `retryOn429` - it has to gate requests that aren't retries at all) runs *before* every
+  dispatch, using `lastKnownRateLimit` from the most recent non-429 response. Once estimated
+  remaining drops to `SLOW_DOWN_REMAINING_RATIO` (20%) of limit - the same 80%-consumed threshold
+  at which Auth0's own systems log an `api_limit_warning` - it pauses until the bucket resets
+  before letting the request go out, logging why, instead of letting it go out and 429 anyway.
+  Checking *before* dispatch (not after a response comes back, which an earlier version of this
+  did) matters because several entities fire concurrent requests (see "No concurrency-pool" below
+  - this was already wrong when first written); a post-response check can't stop requests that
+  were already in flight before any of them saw the bucket was low. `reserveBucketSlot` is written
+  to run synchronously up to its first `await`, so a burst of concurrent calls (mapWithConcurrency,
+  `concurrency.ts`) each reserve a slot off the previous call's already-decremented estimate rather
+  than all reading the same stale `remaining` value and firing past the bucket's real capacity
+  together - see `index.test.ts`'s "gates a concurrent burst" test, a regression test for exactly
+  this (prompts-partials' own concurrent partial-fetch calls kept 429ing in a real run even after
+  the first, non-concurrency-aware version of this shipped).
+- **Reactively**: `retryOn429` (still the retry loop, up to `maxRetries` - default 3, overridable
+  via `ManagementApiClientOptions`) waits exactly until `X-RateLimit-Reset` when the 429 carries
+  rate-limit headers (attached to `ManagementApiError.rateLimit`), instead of guessing. This is the
+  backstop for whatever the proactive estimate above didn't catch - notably the very first requests
+  of a run, before anything is known about the bucket at all. The original blind
+  exponential-backoff-with-jitter curve (ported from the `auth0` npm package's own `retry()`,
+  `node_modules/auth0/dist/cjs/lib/retry.js`) still exists as `calculateFallbackBackoffDelay`, used
+  only if a 429 somehow arrives without parsable headers - Auth0 always sends them per its own
+  docs, so this is a defensive last resort, not the primary strategy anymore.
+
+No separate concurrency-pool/frequency-cap was added beyond this (deploy-cli's own `client.ts`
+throttle, separate from the SDK's retry) - `mapWithConcurrency` (`concurrency.ts`, default limit 5)
+already caps how many requests a single entity's own loop fires at once, and `reserveBucketSlot`
+above makes that bounded concurrency rate-limit-aware; nothing bigger has been needed so far.
+Lives inside `request()` itself (not a separate composable wrapper like `paginateAll`) - unlike
+pagination, a 429 can hit any call (get/list/create/update/delete alike), so baking it into the one
+shared executor means every existing and future call site gets it for free, with nothing to
+additionally wire in.
 
 - **Token caching** - this repo has a working reference elsewhere (`clientCredentials.ts`'s
   `getClientCredentialsToken` takes an optional `cache`; `src/scripts/utils/fileCache.ts` is the
