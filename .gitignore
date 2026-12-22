@@ -1,6 +1,6 @@
 node_modules
 .claude/settings.local.json
-aid-config-demo.code-workspace
+auth0vant.code-workspace
 .management-token.json
 .env
 tools/openapi/.cache

@@ -8,7 +8,7 @@ import {
   type PromptSession,
 } from "auth0vant/packages/core/src/index.js";
 import { resolveTenantDirectory } from "../bootstrapTenant.js";
-import { loadTenantConfigFile, TENANT_CONFIG_FILENAME } from "../tenantConfigFile.js";
+import { TENANT_CONFIG_FILENAME } from "../tenantConfigFile.js";
 import {
   validateActionModules,
   validateActions,
@@ -28,7 +28,11 @@ import { buildCsvReport, resolveCsvPath } from "./utils/csvReport.js";
 import { ENTITY_DEFINITIONS } from "./utils/definitions.js";
 import { LEVEL_COLOR, LEVEL_ORDER } from "./utils/levels.js";
 import { isFindingSkipped, loadSkipConfig } from "./utils/skipConfig.js";
-import { normalizeTenantTag, type TenantTag } from "./utils/tenantTag.js";
+import {
+  normalizeTenantTag,
+  resolveConfiguredTenantTag,
+  type TenantTag,
+} from "./utils/tenantTag.js";
 import type { Finding, FindingLevel, ValidationDefinition } from "./utils/types.js";
 
 export interface ValidateOptions {
@@ -55,7 +59,7 @@ export interface ValidateOptions {
 // (nothing writes that directory anymore, so they could never produce a finding again); see
 // "agents/plans/017 Add email and phone templates.md" for why they were already known-mismatched
 // with this project's own, newer "email-templates/<name>/metadata.json" shape even before that.
-const SUPPORTED_ENTITIES = [
+export const SUPPORTED_ENTITIES = [
   "clients",
   "actions",
   "action-modules",
@@ -82,7 +86,7 @@ const SUPPORTED_ENTITIES = [
   "settings",
   "triggers",
 ] as const;
-type SupportedEntity = (typeof SUPPORTED_ENTITIES)[number];
+export type SupportedEntity = (typeof SUPPORTED_ENTITIES)[number];
 
 // ENTITY_DEFINITIONS has no separate entry for "action-modules" - it shares
 // the "actions" DEFINITIONS map.
@@ -101,7 +105,7 @@ function entityDirPath(tenantDir: string, entity: SupportedEntity): string {
   return join(tenantDir, entity);
 }
 
-function getEntityFiles(tenantDir: string, entity: SupportedEntity): string[] {
+export function getEntityFiles(tenantDir: string, entity: SupportedEntity): string[] {
   const dir = entityDirPath(tenantDir, entity);
   if (!existsSync(dir)) return [];
 
@@ -147,11 +151,16 @@ function getEntityFiles(tenantDir: string, entity: SupportedEntity): string[] {
   return readdirSync(dir).filter((f) => f.endsWith(".json"));
 }
 
-async function loadAndValidate(
+// `log` defaults to console.log for the CLI's own use (runValidate below); a caller running this
+// as part of some other flow (watch's own "validate the full watched set" - see
+// validateWatchedFiles.ts) passes a safe alternative instead, since raw console.log would corrupt
+// a pinned prompt line mid-redraw (see PromptSession.print).
+export async function loadAndValidate(
   tenantDir: string,
   entity: SupportedEntity,
   userSchema: Awaited<ReturnType<typeof loadTenantUserSchema>>,
-  tenantTag: TenantTag | undefined
+  tenantTag: TenantTag | undefined,
+  log: (message: string) => void = console.log
 ): Promise<Finding[]> {
   const files = getEntityFiles(tenantDir, entity);
 
@@ -162,7 +171,7 @@ async function loadAndValidate(
           readFileSync(join(entityDirPath(tenantDir, entity), f), "utf-8")
         ) as Management.Client
     );
-    console.log(`Validating ${clients.length} client(s)...`);
+    log(`Validating ${clients.length} client(s)...`);
     return validateClients(clients, tenantTag);
   }
 
@@ -183,10 +192,10 @@ async function loadAndValidate(
     });
 
     if (entity === "actions") {
-      console.log(`Validating ${items.length} action(s)...`);
+      log(`Validating ${items.length} action(s)...`);
       return validateActions(items, userSchema, tenantTag);
     } else {
-      console.log(`Validating ${items.length} action module(s)...`);
+      log(`Validating ${items.length} action module(s)...`);
       return validateActionModules(items, tenantTag);
     }
   }
@@ -208,7 +217,7 @@ async function loadAndValidate(
         );
       }
     }
-    console.log("Validating attack protection...");
+    log("Validating attack protection...");
     return validateAttackProtection(config, tenantTag);
   }
 
@@ -216,7 +225,7 @@ async function loadAndValidate(
     const customDomains = files.map((f) =>
       JSON.parse(readFileSync(join(entityDirPath(tenantDir, entity), f), "utf-8"))
     );
-    console.log(`Validating ${customDomains.length} custom domain(s)...`);
+    log(`Validating ${customDomains.length} custom domain(s)...`);
     return validateCustomDomains(customDomains, tenantTag);
   }
 
@@ -239,7 +248,7 @@ async function loadAndValidate(
       }
       return database;
     });
-    console.log(`Validating ${databases.length} database connection(s)...`);
+    log(`Validating ${databases.length} database connection(s)...`);
     return validateDatabases(databases, tenantTag);
   }
 
@@ -247,7 +256,7 @@ async function loadAndValidate(
     const eventStreams = files.map((f) =>
       JSON.parse(readFileSync(join(entityDirPath(tenantDir, entity), f), "utf-8"))
     );
-    console.log(`Validating ${eventStreams.length} event stream(s)...`);
+    log(`Validating ${eventStreams.length} event stream(s)...`);
     return validateEventStreams(eventStreams, tenantTag);
   }
 
@@ -258,7 +267,7 @@ async function loadAndValidate(
       join(entityDirPath(tenantDir, entity), templateFile),
       "utf-8"
     );
-    console.log("Validating error page template...");
+    log("Validating error page template...");
     return validateErrorPageTemplate(errorPageTemplate, tenantTag);
   }
 
@@ -266,7 +275,7 @@ async function loadAndValidate(
     const resourceServers = files.map((f) =>
       JSON.parse(readFileSync(join(entityDirPath(tenantDir, entity), f), "utf-8"))
     );
-    console.log(`Validating ${resourceServers.length} resource server(s)...`);
+    log(`Validating ${resourceServers.length} resource server(s)...`);
     return validateResourceServers(resourceServers, tenantTag);
   }
 
@@ -274,7 +283,7 @@ async function loadAndValidate(
     const tenant = JSON.parse(
       readFileSync(join(entityDirPath(tenantDir, entity), files[0]), "utf-8")
     );
-    console.log("Validating tenant settings...");
+    log("Validating tenant settings...");
     return validateTenantSettings(tenant, tenantTag);
   }
 
@@ -336,18 +345,7 @@ export async function runValidate(
 
   // --tenant-tag wins when both are present; a tenant's own .auth0vant.json is the fallback so
   // environment-specific checks are scoped correctly without having to pass the flag every time.
-  const configTenantTagRaw = loadTenantConfigFile(tenantDir, tenantsRoot).tenant_tag;
-  let configTenantTag: TenantTag | undefined;
-  if (typeof configTenantTagRaw === "string") {
-    configTenantTag = normalizeTenantTag(configTenantTagRaw);
-    if (configTenantTag === undefined) {
-      console.warn(
-        `Warning: ${TENANT_CONFIG_FILENAME}'s "tenant_tag" value "${configTenantTagRaw}" is not ` +
-          `recognized. Expected dev, stage, prod (or development, staging, production).`
-      );
-    }
-  }
-  const tenantTag = cliTenantTag ?? configTenantTag;
+  const tenantTag = cliTenantTag ?? resolveConfiguredTenantTag(tenantDir, tenantsRoot);
 
   const skipConfig = loadSkipConfig(tenantDir, tenantsRoot);
 

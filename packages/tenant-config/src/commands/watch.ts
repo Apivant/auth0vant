@@ -1,3 +1,4 @@
+import { strict as assert } from "node:assert";
 import { watch, type FSWatcher } from "node:fs";
 import { join } from "node:path";
 import process from "node:process";
@@ -23,13 +24,25 @@ import { importSingleFile, isExistingRecord, pushSingleFile } from "../pushEntit
 import { reconcileAfterModulePublish } from "../reconcileModuleVersion.js";
 import { reconcileActionTriggerBindings } from "../reconcileTriggerBindings.js";
 import { LEVEL_COLOR } from "../validate/utils/levels.js";
-import { runValidate } from "../validate/runValidate.js";
 import {
   filterWarningFindings,
   validateChangedRecord,
 } from "../validateChangedRecord.js";
+import { validateWatchedFiles } from "../validateWatchedFiles.js";
 import { baseFileNameFromWatchEvent } from "../watchEventFileName.js";
 import { resolveWatchTargets, type WatchTarget } from "../watchTargets.js";
+
+// OFF: don't validate at all before deploying.
+// ON: before every deploy, validate the full set of currently-watched files (not just the one
+// that changed) and print any findings - informational only, never blocks the deploy.
+// BLOCK: before deploying, validate just the changed file - a warning-level finding (critical/
+// important) blocks that deploy outright, with no override. Fix the file and save again to retry.
+const VALIDATE_MODES = ["off", "on", "block"] as const;
+type ValidateMode = (typeof VALIDATE_MODES)[number];
+
+function nextValidateMode(mode: ValidateMode): ValidateMode {
+  return VALIDATE_MODES[(VALIDATE_MODES.indexOf(mode) + 1) % VALIDATE_MODES.length]!;
+}
 
 interface WatchOptions {
   tenant?: string;
@@ -37,8 +50,7 @@ interface WatchOptions {
   entity?: string[];
   all: boolean;
   skipPullPrompt: boolean;
-  validate: boolean; // --no-validate sets this to false
-  confirm: boolean; // --no-confirm sets this to false
+  validateMode: ValidateMode;
   autoDeploy: boolean;
 }
 
@@ -137,6 +149,11 @@ function printIssue(prompts: PromptSession, message: string): void {
 }
 
 async function runWatch(options: WatchOptions, prompts: PromptSession): Promise<void> {
+  assert(
+    (VALIDATE_MODES as readonly string[]).includes(options.validateMode),
+    `Invalid --validate-mode "${options.validateMode}". Valid options: ${VALIDATE_MODES.join(", ")}`
+  );
+
   const tenantsRoot = join(process.cwd(), "tenants");
   const { tenantName, tenantDir, api } = await bootstrapTenant(
     tenantsRoot,
@@ -202,6 +219,7 @@ async function runWatch(options: WatchOptions, prompts: PromptSession): Promise<
   // Mutable, not read straight off `options` - the idle menu's toggle lets this flip mid-session,
   // which a `const` read from `options.autoDeploy` couldn't reflect.
   let autoDeploy = options.autoDeploy;
+  let validateMode = options.validateMode;
 
   const pending = new Map<string, PendingChange>();
   const timers = new Map<string, ReturnType<typeof setTimeout>>();
@@ -239,13 +257,28 @@ async function runWatch(options: WatchOptions, prompts: PromptSession): Promise<
       return;
     }
 
-    if (options.validate) {
+    if (validateMode === "on") {
+      // Informational only - the full watched set, not just this file, so this never blocks the
+      // deploy below. Skip config/tenant_tag are re-read fresh inside validateWatchedFiles.
+      const findings = filterWarningFindings(
+        await validateWatchedFiles(tenantDir, tenantsRoot, watchedEntityNames, userSchema)
+      );
+      if (findings.length > 0) {
+        printInfo(prompts, "Validation findings across watched files:");
+        for (const finding of findings) {
+          prompts.print(
+            LEVEL_COLOR[finding.level](
+              `  [${finding.level.toUpperCase()}] ${finding.entityName} - ${finding.message}`
+            )
+          );
+        }
+      }
+    } else if (validateMode === "block") {
       const allFindings = await validateChangedRecord(
         tenantDir,
         tenantsRoot,
         entity,
         record,
-        undefined,
         userSchema
       );
       const findings = allFindings ? filterWarningFindings(allFindings) : null;
@@ -253,7 +286,7 @@ async function runWatch(options: WatchOptions, prompts: PromptSession): Promise<
       if (findings && findings.length > 0) {
         printInfo(
           prompts,
-          `Validation findings for "${recordLabel(entity, baseFileName)}":`
+          `"${recordLabel(entity, baseFileName)}" has validation findings - not deploying:`
         );
         for (const finding of findings) {
           prompts.print(
@@ -262,16 +295,11 @@ async function runWatch(options: WatchOptions, prompts: PromptSession): Promise<
             )
           );
         }
-
-        if (options.confirm) {
-          const proceed = await prompts.confirm(
-            `"${recordLabel(entity, baseFileName)}" has validation findings above - deploy anyway?`
-          );
-          if (!proceed) {
-            printInfo(prompts, `Skipped "${recordLabel(entity, baseFileName)}".`);
-            return;
-          }
-        }
+        printIssue(
+          prompts,
+          `Fix the findings above and save "${recordLabel(entity, baseFileName)}" again to retry.`
+        );
+        return;
       }
     }
 
@@ -399,20 +427,8 @@ async function runWatch(options: WatchOptions, prompts: PromptSession): Promise<
     }
   }
 
-  async function runValidateMenu(): Promise<void> {
-    await runValidate(
-      {
-        tenant: tenantName,
-        entity: watchedEntityNames,
-        showPassed: false,
-        verbose: false,
-      },
-      prompts
-    );
-  }
-
   // Runs the same flow as a standalone `generate` against the tenant already being watched -
-  // reusing this session's own PromptSession, same as runValidateMenu above. generateRunning stays
+  // reusing this session's own PromptSession. generateRunning stays
   // true for the whole run (see its own doc comment above) - a record this creates for an entity
   // already being watched still gets its own fs event, but this session's own change handling
   // ignores it rather than racing generate's own prompts/writes; declining generate's own "import
@@ -438,10 +454,16 @@ async function runWatch(options: WatchOptions, prompts: PromptSession): Promise<
   printDone(
     prompts,
     `Watching ${watchedEntityNames.join(", ")} in ${tenantDir}` +
-      (autoDeploy ? " (auto-deploy on)" : "")
+      (autoDeploy ? " (auto-deploy on)" : "") +
+      ` (validate: ${validateMode.toUpperCase()})`
   );
 
-  type MenuChoice = "deploy" | "toggle-auto-deploy" | "validate" | "generate" | "quit";
+  type MenuChoice =
+    | "deploy"
+    | "toggle-auto-deploy"
+    | "cycle-validate-mode"
+    | "generate"
+    | "quit";
 
   // Rebuilt on every redraw (menu() calls this itself, not just once up front) - otherwise
   // "Deploy" showing up the moment a change lands in `pending` would only ever update the pinned
@@ -459,7 +481,10 @@ async function runWatch(options: WatchOptions, prompts: PromptSession): Promise<
         label: autoDeploy ? "Auto-deploy OFF" : "Auto-deploy ON",
         value: "toggle-auto-deploy",
       },
-      { label: "Validate", value: "validate" },
+      {
+        label: `Validate: ${validateMode.toUpperCase()}`,
+        value: "cycle-validate-mode",
+      },
       { label: "Generate", value: "generate" },
       { label: "Quit", value: "quit" }
     );
@@ -478,7 +503,10 @@ async function runWatch(options: WatchOptions, prompts: PromptSession): Promise<
       autoDeploy = !autoDeploy;
       printInfo(prompts, `Auto-deploy ${autoDeploy ? "enabled" : "disabled"}.`);
     }
-    if (choice === "validate") await runValidateMenu();
+    if (choice === "cycle-validate-mode") {
+      validateMode = nextValidateMode(validateMode);
+      printInfo(prompts, `Validate mode: ${validateMode.toUpperCase()}.`);
+    }
     if (choice === "generate") await runGenerateMenu();
   }
 
@@ -504,10 +532,12 @@ export function registerWatchCommand(program: Command): void {
       "don't prompt to pull local files before watching starts",
       false
     )
-    .option("--no-validate", "push changed files without validating them first")
     .option(
-      "--no-confirm",
-      "push even when validation produces warnings, without asking first"
+      "--validate-mode <mode>",
+      '"off" (deploy without validating), "on" (validate the full watched set on every ' +
+        'change and report findings, never blocking), or "block" (validate just the changed ' +
+        "file and refuse to deploy it until it passes) - cycled from the idle menu too",
+      "on"
     )
     .option(
       "--auto-deploy",

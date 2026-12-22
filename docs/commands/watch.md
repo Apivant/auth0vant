@@ -16,8 +16,7 @@ demo watch [options]
 | `--entity <name...>`   | Watch only these entity types.                                         |
 | `--all`                | Watch every entity type that already has a local directory for this tenant. |
 | `--skip-pull-prompt`   | Don't prompt to pull local files before watching starts.               |
-| `--no-validate`        | Push changed files without validating them first.                      |
-| `--no-confirm`         | Push even when validation produces warnings, without asking first.     |
+| `--validate-mode <mode>` | `off`, `on` (default), or `block` - see "Validate modes" below.       |
 | `--auto-deploy`        | Deploy each change immediately instead of queuing it for the idle menu's "Deploy" option. |
 
 ## What it does
@@ -27,14 +26,10 @@ Before watching starts, optionally refreshes whatever's about to be watched from
 on the tenant for an entity type. Run `demo pull` first if a local directory needs new records
 seeded in before watching it. Then watches the chosen files/entities for changes:
 
-- By default, a changed file is validated and queued, visible in an idle menu with options to
-  **Deploy** what's queued, toggle **auto-deploy**, run **Validate**, or **Quit**. A **Generate**
-  option is also listed, but isn't wired up yet - picking it just prints a note saying so.
+- By default, a changed file is validated (see "Validate modes" below) and queued, visible in an
+  idle menu with options to **Deploy** what's queued, toggle **auto-deploy**, cycle the
+  **Validate** mode, or **Quit**. A **Generate** option is also listed.
 - With `--auto-deploy`, each change is deployed as soon as it's detected instead of being queued.
-- If validation produces a `critical` or `important` finding on a changed file, you're asked to
-  confirm before deploying it (unless `--no-confirm`); `recommended`/`informational` findings are
-  never shown or confirmed here (run `demo validate` to see those). Deploying skips validation
-  entirely with `--no-validate`.
 - A file with no identifier yet is imported (created) rather than pushed as an update.
 - Deploying a published `action-modules` version or an `actions` file re-runs the same
   module-version and trigger-binding reconciliation `push --import` does.
@@ -43,3 +38,22 @@ seeded in before watching it. Then watches the chosen files/entities for changes
   (`clients`).
 
 Quitting stops all file watchers and clears any pending timers.
+
+## Validate modes
+
+`--validate-mode` (default `on`) controls what happens before each deploy. It can also be cycled
+mid-session from the idle menu's **Validate: OFF/ON/BLOCK** option, which steps through the three
+in order.
+
+- **`off`** - deploy without validating at all.
+- **`on`** - before deploying, validate every currently-watched file (not just the one that
+  changed) and print any `critical`/`important` findings - informational only, the deploy always
+  proceeds regardless. `recommended`/`informational` findings are never shown here (run
+  `demo validate` to see those).
+- **`block`** - before deploying, validate just the changed file. A `critical`/`important` finding
+  stops that deploy outright, with no override - fix the file and save again (or retry from the
+  **Deploy** menu option) to re-validate.
+
+Either mode re-reads the tenant's `.auth0vant.json` (`validate`'s skip config, and `tenant_tag`)
+fresh before every validate pass, so an edit made mid-session - say, skipping a code you've
+decided is a false positive - takes effect on the very next change, not just the next `watch` run.

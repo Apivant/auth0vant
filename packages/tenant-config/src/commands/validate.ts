@@ -3,7 +3,7 @@ import type { Command } from "commander";
 import { runValidate, type ValidateOptions } from "../validate/runValidate.js";
 
 // Also runnable as a step inside `pull`/`push`/`watch` rather than only standalone - those
-// commands' own options (e.g. `watch --no-validate`) control that.
+// commands' own options (e.g. `watch --validate-mode`) control that.
 export function registerValidateCommand(program: Command): void {
   program
     .command("validate")

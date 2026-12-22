@@ -7,7 +7,10 @@ import {
 } from "./validate/entity-handlers/actions/index.js";
 import { validateClients } from "./validate/entity-handlers/clients/index.js";
 import { isFindingSkipped, loadSkipConfig } from "./validate/utils/skipConfig.js";
-import type { TenantTag } from "./validate/utils/tenantTag.js";
+import {
+  resolveConfiguredTenantTag,
+  type TenantTag,
+} from "./validate/utils/tenantTag.js";
 import type { Finding, FindingLevel } from "./validate/utils/types.js";
 
 // Mirrors validate/runValidate.ts's own per-entity dispatch (SUPPORTED_ENTITIES/loadAndValidate),
@@ -42,18 +45,20 @@ export function filterWarningFindings(findings: Finding[]): Finding[] {
 
 // Returns null when this entity type has no validator wired up yet (nothing to check), or the
 // record's findings - already filtered through the tenant's skip config, same as `demo validate`
-// - otherwise.
+// - otherwise. Skip config and tenant_tag are both re-read fresh on every call (loadSkipConfig/
+// resolveConfiguredTenantTag do no caching), so an edit to either tenant's .auth0vant.json takes
+// effect on the very next validate, not just the next watch session.
 export async function validateChangedRecord(
   tenantDir: string,
   tenantsRoot: string,
   entity: EntityDefinition,
   record: Record<string, unknown>,
-  tenantTag: TenantTag | undefined,
   userSchema: UserSchemaDef | null = null
 ): Promise<Finding[] | null> {
   const validate = SINGLE_RECORD_VALIDATORS[entity.name];
   if (!validate) return null;
 
+  const tenantTag = resolveConfiguredTenantTag(tenantDir, tenantsRoot);
   const skipConfig = loadSkipConfig(tenantDir, tenantsRoot);
   const findings = await validate(record, tenantTag, userSchema);
   return findings.filter((finding) => !isFindingSkipped(finding, skipConfig));
