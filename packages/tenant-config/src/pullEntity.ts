@@ -1,12 +1,25 @@
 import { strict as assert } from "node:assert";
 import { ManagementApiError } from "auth0vant/packages/core/src/index.js";
 import type { Auth0ManagementApiClient, EntityDefinition } from "./entityRegistry.js";
+import { resolveKeepUpdatedAt } from "./keepUpdatedAtConfig.js";
 import {
   localFileNames,
   localRecordsById,
   readEntityRecord,
   writeEntityRecord,
 } from "./localEntityFiles.js";
+
+// Stripped by default (see keepUpdatedAtConfig.ts) - a record's "updated_at" bumps on every
+// round-trip through the API regardless of whether anything meaningful changed, so left in it's
+// just unrelated noise in a pull's PR diff.
+function omitUpdatedAt(
+  tenantDir: string,
+  record: Record<string, unknown>
+): Record<string, unknown> {
+  if (resolveKeepUpdatedAt(tenantDir) || !("updated_at" in record)) return record;
+  const { updated_at: _updatedAt, ...rest } = record;
+  return rest;
+}
 
 // Writes one file per record currently in the tenant - an existing record keeps its current
 // filename regardless of what its own content (e.g. name) now says, via the id-to-filename map
@@ -30,7 +43,9 @@ export async function pullEntity(
     try {
       const record = await entity.get(api, "");
       return {
-        pulled: [await writeEntityRecord(tenantDir, entity, record)],
+        pulled: [
+          await writeEntityRecord(tenantDir, entity, omitUpdatedAt(tenantDir, record)),
+        ],
         staleFiles: [],
       };
     } catch (err) {
@@ -47,7 +62,14 @@ export async function pullEntity(
     const id = record[identifierField];
     const previousBaseFileName =
       typeof id === "string" ? existingBaseFileNames.get(id) : undefined;
-    pulled.push(await writeEntityRecord(tenantDir, entity, record, previousBaseFileName));
+    pulled.push(
+      await writeEntityRecord(
+        tenantDir,
+        entity,
+        omitUpdatedAt(tenantDir, record),
+        previousBaseFileName
+      )
+    );
   }
 
   const remoteIds = new Set(
@@ -80,7 +102,7 @@ export async function pullSingleFile(
 ): Promise<string> {
   if (entity.isSingleton) {
     const record = await entity.get(api, "");
-    return writeEntityRecord(tenantDir, entity, record, baseFileName);
+    return writeEntityRecord(tenantDir, entity, omitUpdatedAt(tenantDir, record), baseFileName);
   }
 
   const existing = await readEntityRecord(tenantDir, entity, baseFileName);
@@ -91,5 +113,5 @@ export async function pullSingleFile(
   );
 
   const record = await entity.get(api, id);
-  return writeEntityRecord(tenantDir, entity, record, baseFileName);
+  return writeEntityRecord(tenantDir, entity, omitUpdatedAt(tenantDir, record), baseFileName);
 }

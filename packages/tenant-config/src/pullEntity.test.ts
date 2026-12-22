@@ -7,7 +7,7 @@ import type { Auth0ManagementApiClient, EntityDefinition } from "./entityRegistr
 import { pullEntity, pullSingleFile } from "./pullEntity.js";
 
 const fakeClients: Record<string, unknown>[] = [
-  { client_id: "abc123", name: "My App" },
+  { client_id: "abc123", name: "My App", updated_at: "2026-01-01T00:00:00.000Z" },
   { client_id: "def456", name: "Other App" },
 ];
 
@@ -67,6 +67,36 @@ describe("pullEntity", () => {
       await readFile(join(dir, "clients", "My App.json"), "utf-8")
     );
     expect(written).toEqual({ client_id: "abc123", name: "My App" });
+  });
+
+  it("strips updated_at from a pulled record by default", async () => {
+    dir = await mkdtemp(join(tmpdir(), "pull-test-"));
+
+    await pullEntity(fakeApi, dir, fakeEntity);
+
+    const written = JSON.parse(
+      await readFile(join(dir, "clients", "My App.json"), "utf-8")
+    );
+    expect(written).toEqual({ client_id: "abc123", name: "My App" });
+  });
+
+  it("keeps updated_at when this tenant's .auth0vant.json opts in", async () => {
+    dir = await mkdtemp(join(tmpdir(), "pull-test-"));
+    await writeFile(
+      join(dir, ".auth0vant.json"),
+      JSON.stringify({ keepUpdatedAt: true })
+    );
+
+    await pullEntity(fakeApi, dir, fakeEntity);
+
+    const written = JSON.parse(
+      await readFile(join(dir, "clients", "My App.json"), "utf-8")
+    );
+    expect(written).toEqual({
+      client_id: "abc123",
+      name: "My App",
+      updated_at: "2026-01-01T00:00:00.000Z",
+    });
   });
 
   it("collects a local file into staleFiles when its id isn't in the list response", async () => {

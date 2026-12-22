@@ -23,10 +23,17 @@ Each entity module itself (not `pull`/`push`) is responsible for keeping live se
 read-only fields out of what it returns - see `management-api/clients/exportFields.ts` for the
 live example (`client_secret`, `signing_keys`, and the rest, stripped from every
 `get()`/`list()`/`create()`/`update()` result) - so every consumer of the Management API client
-gets this for free. `created_at`/`updated_at` are the one exception: kept in local config for
-reference, and stripped independently on the way back out by `create-client.ts`/`update-client.ts`
-instead - which also strip whatever else the API itself rejects on write (`client_id`, `encrypted`,
-...). A real local record was used to verify this live before trusting either list was complete.
+gets this for free. `created_at`/`updated_at` are the one exception: kept in local config (by a
+module's own fields, not `pull`'s stripping - see below), and stripped independently on the way back
+out by `create-client.ts`/`update-client.ts` instead - which also strip whatever else the API itself
+rejects on write (`client_id`, `encrypted`, ...). A real local record was used to verify this live
+before trusting either list was complete.
+
+`pull` itself strips a record's own `updated_at` before writing it to disk, unless this tenant's
+`.auth0vant.json` sets `"keepUpdatedAt": true` - it bumps on every round-trip through the API
+regardless of whether anything meaningful changed, which otherwise shows up as unrelated noise in a
+PR diff. `created_at` is unaffected, since it doesn't change after the fact the same way. See
+`keepUpdatedAtConfig.ts` and [`docs/commands/pull.md`](../../docs/commands/pull.md).
 
 `src/testUtils/databaseScriptTestUtils.cjs` holds the mock-building helpers a scaffolded
 project's own database connection script smoke tests are written against (`loadScript`/
@@ -68,8 +75,8 @@ entities themselves: a `.auth0vant.json` file, read from both `tenants/<tenant>/
 (the shared one, for every tenant) and merged - tenant keys override the shared file's matching
 keys, one level deep, so (for example) a tenant can override just one sub-key of `validate` without
 losing the shared file's other settings. Any command can land its own top-level key in this same
-file; `validate`'s `skipCodes`/`skipInstances` and `push`'s `settings.unwritableFlags` (both below)
-are the only ones that exist today.
+file; `validate`'s `skipCodes`/`skipInstances`, `push`'s `settings.unwritableFlags` (both below),
+and `pull`'s `keepUpdatedAt` are the only ones that exist today.
 
 Every "Which entity type?" prompt (`pull`/`push`/`clone`/`delete`/`watch` - see each command's own
 doc for what that looks like) is built from the same `displayName`, defined once per entity in

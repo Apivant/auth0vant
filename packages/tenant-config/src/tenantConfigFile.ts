@@ -39,6 +39,11 @@ export interface TenantConfigFile {
   tenant_tag?: string;
   validate?: TenantValidateConfig;
   push?: TenantPushConfig;
+  // Whether `pull` keeps a record's own "updated_at" in the JSON it writes to disk. Defaults to
+  // false (stripped) since it bumps on every round-trip regardless of whether anything meaningful
+  // actually changed, which otherwise shows up as unrelated noise in a PR diff. See
+  // keepUpdatedAtConfig.ts.
+  keepUpdatedAt?: boolean;
   [key: string]: unknown;
 }
 

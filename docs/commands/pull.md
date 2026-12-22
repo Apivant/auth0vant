@@ -62,6 +62,24 @@ alphabetically by label - the table below gives both:
 - Live secrets and read-only fields are stripped before anything touches disk. A field a `GET`
   never echoes back (like a provider's secret key) is written locally as a `##PLACEHOLDER##`
   alongside a matching blank `.env` entry to fill in.
+- A record's own `updated_at` is stripped before writing, since it bumps on every pull regardless
+  of whether anything meaningful changed - see "Keeping `updated_at`" below to turn that off.
+
+## Keeping `updated_at`
+
+By default, `pull` strips a record's own `updated_at` field before writing it to disk - otherwise
+it shows up as unrelated noise in a PR diff every time you pull, whether or not anything actually
+changed. Set `.auth0vant.json`'s `keepUpdatedAt` to `true` to keep it instead:
+
+```json
+{
+  "keepUpdatedAt": true
+}
+```
+
+Works in either a tenant's own `tenants/<name>/.auth0vant.json` or the shared
+`tenants/.auth0vant.json` (applies to every tenant unless a tenant's own file overrides it).
+Defaults to `false`.
 
 ## What you end up with
 
