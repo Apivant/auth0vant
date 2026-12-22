@@ -19,6 +19,13 @@ shared across every tenant and never reloaded on an `/admin` switch. Returns:
 | `createUsersClientMiddleware` | M2M-authenticates for the `create:users` grant                   |
 | `readUsersClientMiddleware`   | M2M-authenticates for the `read:users` grant                     |
 
+### App password
+
+Set `APP_PASSWORD` to require a password before any route (including `/admin`) is reachable.
+`GET`/`POST /app-password` show and check the form; a correct submission is remembered for the
+rest of the session, so it isn't asked again until the process restarts. With `APP_PASSWORD`
+unset, the app behaves exactly as before - no prompt, no gate.
+
 ### Tenant selection
 
 `createApp()` manages the active tenant itself, in memory, for the life of the process:

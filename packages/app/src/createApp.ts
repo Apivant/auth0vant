@@ -32,6 +32,10 @@ import { renderClientListPage } from "./routes/client-list/handler.js";
 import { handleErrorPage } from "./routes/error-page/handler.js";
 import { handleAdminPage, handleAdminSwitch } from "./routes/admin/handler.js";
 import { handleLogStreamWebhook } from "./routes/log-stream-webhook/handler.js";
+import {
+  handleAppPasswordPage,
+  handleAppPasswordSubmit,
+} from "./routes/app-password/handler.js";
 
 declare module "express-serve-static-core" {
   interface Locals {
@@ -54,6 +58,7 @@ declare module "express-session" {
     auth0ClientId?: string;
     auth0IdToken?: string;
     loginDomain?: string;
+    appAuthenticated?: boolean;
   }
 }
 
@@ -180,9 +185,9 @@ export async function createApp() {
   app.set("trust proxy", Number(process.env.TRUST_PROXY ?? 1));
   app.use(session(sessionOpts));
 
-  // Not protected and not linked from anywhere - this is a demo convenience, not a secured
-  // admin surface. Registered before the gate below so these two routes are reachable
-  // whether or not a tenant is currently active.
+  // Not linked from anywhere, and unprotected unless APP_PASSWORD is set below - this is a demo
+  // convenience, not a secured admin surface. Registered before the gates below so these two
+  // routes are reachable whether or not a tenant is currently active.
   app.get("/admin", (_request, response) => {
     return handleAdminPage({
       response,
@@ -210,6 +215,29 @@ export async function createApp() {
   app.post("/webhooks/auth0-log-stream{/:tenantName}", (request, response) => {
     return handleLogStreamWebhook({ request, response, projectRoot });
   });
+
+  // Optional gate in front of every other route (including /admin) - set APP_PASSWORD to require
+  // it once per session. Registered after /admin and the webhook above so both stay reachable:
+  // a request either one has already handled never reaches the app.use() below.
+  const appPassword = process.env.APP_PASSWORD;
+
+  if (appPassword) {
+    app.get("/app-password", (_request, response) => {
+      return handleAppPasswordPage({ response });
+    });
+
+    app.post("/app-password", (request, response) => {
+      return handleAppPasswordSubmit({ request, response, appPassword });
+    });
+
+    app.use((req: Request, res: Response, next: NextFunction) => {
+      if (req.session.appAuthenticated) {
+        next();
+        return;
+      }
+      res.redirect("/app-password");
+    });
+  }
 
   // Every other route needs an active tenant to do anything meaningful - redirect to /admin
   // until one is selected (e.g. right after a restart with no --tenant flag).
