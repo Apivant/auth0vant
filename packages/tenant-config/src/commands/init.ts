@@ -170,11 +170,16 @@ async function ensureProjectConfig(
 // half-configured by an earlier run, or (once every existing tenant is complete, or every
 // incomplete one has been declined) a brand-new one - prompting to add one rather than assuming
 // that's wanted.
+//
+// `skipIncompletePrompt` lets the caller stop re-asking about incomplete tenants once the user has
+// moved past that phase (declined them all, or just added a brand-new tenant) - otherwise each
+// re-list on the next loop iteration would re-prompt about tenants already declined this run.
 async function determineTenantToConfigure(
   prompts: PromptSession,
   existingTenants: ExistingTenant[],
-  tenantsRoot: string
-): Promise<string | null> {
+  tenantsRoot: string,
+  skipIncompletePrompt: boolean
+): Promise<{ tenantName: string | null; skipIncompletePrompt: boolean }> {
   const isIncomplete = (tenant: ExistingTenant) =>
     !isTenantConfigured(tenant.env) ||
     !resolveTenantDomain(join(tenantsRoot, tenant.name)) ||
@@ -183,18 +188,20 @@ async function determineTenantToConfigure(
   // Asked one at a time (rather than auto-resuming the first match) so a project with several
   // half-configured tenants lets you pick which one to finish now instead of forcing whichever
   // comes first.
-  for (const tenant of existingTenants.filter(isIncomplete)) {
-    const resume = await prompts.confirm(
-      `Tenant "${tenant.name}" isn't fully configured yet - resume its setup?`
-    );
-    if (resume) return tenant.name;
+  if (!skipIncompletePrompt) {
+    for (const tenant of existingTenants.filter(isIncomplete)) {
+      const resume = await prompts.confirm(
+        `Tenant "${tenant.name}" isn't fully configured yet - resume its setup?`
+      );
+      if (resume) return { tenantName: tenant.name, skipIncompletePrompt: false };
+    }
   }
 
   const existingNames = existingTenants.map((tenant) => tenant.name);
   if (existingNames.length > 0) {
     printStepDone(`Existing tenant(s): ${chalk.cyan(existingNames.join(", "))}`);
     const addAnother = await prompts.confirm("Add a new tenant?");
-    if (!addAnother) return null;
+    if (!addAnother) return { tenantName: null, skipIncompletePrompt: true };
   }
 
   printStepInfo(
@@ -213,7 +220,7 @@ async function determineTenantToConfigure(
     !existingNames.includes(tenantName),
     `Tenant "${tenantName}" already exists - choose a different name.`
   );
-  return tenantName;
+  return { tenantName, skipIncompletePrompt: true };
 }
 
 // Loops so a typo'd domain can be corrected instead of failing outright.
@@ -465,13 +472,17 @@ export function registerInitCommand(program: Command): void {
         // Loops rather than stopping after one tenant, so a single `init` run can work through
         // every tenant that needs attention - re-listing each time so a tenant just finished
         // (or just created) is reflected before deciding what's next.
+        let skipIncompletePrompt = false;
         for (;;) {
           const existingTenants = await listTenantDirectories(tenantsRoot);
-          const tenantName = await determineTenantToConfigure(
+          const determined = await determineTenantToConfigure(
             prompts,
             existingTenants,
-            tenantsRoot
+            tenantsRoot,
+            skipIncompletePrompt
           );
+          const { tenantName } = determined;
+          skipIncompletePrompt = determined.skipIncompletePrompt;
           if (tenantName === null) {
             console.log();
             printStepInfo("Nothing more to do - every tenant is already configured.");
