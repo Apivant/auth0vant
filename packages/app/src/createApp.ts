@@ -166,10 +166,20 @@ export async function createApp() {
   if (staticDirExists) {
     console.log(`Serving static files from ${staticDir}`);
   }
-  const staticMiddleware: RequestHandler = staticDirExists
-    ? express.static(staticDir)
+
+  // Files under app/static/protected/ are carved out of the public mount below and re-served
+  // further down, once req.session exists and the app-password gate (if configured) has had a
+  // chance to run - so they're served only to a session that's already passed it.
+  const publicStaticMiddleware: RequestHandler = staticDirExists
+    ? (req, res, next) => {
+        if (req.path === "/protected" || req.path.startsWith("/protected/")) {
+          next();
+          return;
+        }
+        express.static(staticDir)(req, res, next);
+      }
     : (_req, _res, next) => next();
-  app.use("/static", staticMiddleware);
+  app.use("/static", publicStaticMiddleware);
 
   app.use(express.urlencoded({ extended: true }));
   app.use(express.json());
@@ -241,6 +251,16 @@ export async function createApp() {
       }
       res.redirect("/app-password");
     });
+  }
+
+  // Files under app/static/protected/ - carved out of the public /static mount above and
+  // registered here instead, after the APP_PASSWORD gate above, so an unauthenticated request
+  // never reaches them (the gate's own app.use() already redirects it away first). With no
+  // APP_PASSWORD configured, that gate doesn't exist and these are served like any other static
+  // file.
+  const protectedStaticDir = path.join(staticDir, "protected");
+  if (staticDirExists && existsSync(protectedStaticDir)) {
+    app.use("/static/protected", express.static(protectedStaticDir));
   }
 
   // Every other route needs an active tenant to do anything meaningful - redirect to /admin
