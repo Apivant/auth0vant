@@ -4,7 +4,12 @@ This file contains project-specific instructions for AI agents working on this r
 
 ## Project structure
 
-Separate and shared components are in `packages/*` and may have their own `README.md` and `AGENTS.md` which should augment or supercede what's in here.
+Separate and shared components are in `packages/*` and may have their own `README.md` and `AGENTS.md` which should augment or supercede what's in here. Specifically:
+
+- If the user says we're working on the app package, that means we're working in `packages/app`
+- If the user says we're working on the import command, that means we're working in `packages/import` with user-facing docs in `docs/commands/import.md`
+- If the user says we're working on an entity, that's in `packages/core/src/management-api`
+- Any other command will be in here `packages/tenant/src/commands` with docs in `docs/commands`
 
 ## Development Workflow
 
