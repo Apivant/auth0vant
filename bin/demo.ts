@@ -11,7 +11,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { printCliError } from "auth0vant/packages/core/src/index.js";
-import { registerBulkImportCommand } from "auth0vant/packages/bulk-import/src/index.js";
+import { registerImportCommand } from "auth0vant/packages/import/src/index.js";
 import {
   registerCloneCommand,
   registerDeleteCommand,
@@ -58,7 +58,7 @@ registerWatchCommand(program);
 registerFixCommand(program);
 registerDeleteCommand(program);
 registerTokenCommand(program);
-registerBulkImportCommand(program);
+registerImportCommand(program);
 
 // parseAsync (not parse) so an async command's own rejection is actually awaited here, rather
 // than escaping as an unhandled rejection Node prints as a raw stack trace - this is the one

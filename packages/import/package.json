@@ -1,5 +1,5 @@
 {
-  "name": "auth0-demo-bulk-import",
+  "name": "auth0-demo-import",
   "version": "0.1.0",
   "type": "module",
   "private": true,

@@ -55,7 +55,7 @@ describe("buildProjectPackageJson", () => {
       "watch": "tsx node_modules/auth0vant/bin/demo.ts watch",
       "fix": "tsx node_modules/auth0vant/bin/demo.ts fix",
       "delete": "tsx node_modules/auth0vant/bin/demo.ts delete",
-      "bulk-import": "tsx node_modules/auth0vant/bin/demo.ts bulk-import",
+      "import": "tsx node_modules/auth0vant/bin/demo.ts import",
       "test": "jest",
       "modules:local": "npm install auth0vant@file:../auth0vant",
       "modules:remote": "npm install auth0vant@github:Apivant/auth0vant#main",

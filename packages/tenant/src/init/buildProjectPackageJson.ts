@@ -52,7 +52,7 @@ export function buildProjectPackageJson(rootPackageJson: SourcePackageJson): str
       "watch": `tsx node_modules/${MODULE_NAME}/bin/demo.ts watch`,
       "fix": `tsx node_modules/${MODULE_NAME}/bin/demo.ts fix`,
       "delete": `tsx node_modules/${MODULE_NAME}/bin/demo.ts delete`,
-      "bulk-import": `tsx node_modules/${MODULE_NAME}/bin/demo.ts bulk-import`,
+      "import": `tsx node_modules/${MODULE_NAME}/bin/demo.ts import`,
       // Runs the generated jest.config.js's Action and database connection script smoke tests.
       "test": "jest",
       // Switches which auth0vant this project runs against, with no

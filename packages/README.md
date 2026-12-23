@@ -8,7 +8,7 @@ npm run cli -- <command> [options]
 ```
 
 `--help` works on any command or subcommand, e.g. `npm run cli -- init --help` or
-`npm run cli -- bulk-import convert --help`.
+`npm run cli -- import convert --help`.
 
 Commands marked **not implemented** currently throw `"<command>" is not implemented yet` for
 every action - their options exist and show up in `--help`, but nothing runs yet.
@@ -118,12 +118,12 @@ caching a fresh one.
 | ----------------- | --------------------------------------------------- |
 | `--tenant <name>` | Tenant directory name (skips interactive selection) |
 
-## `demo bulk-import`
+## `demo import`
 
-_auth0-demo-bulk-import._ **Not implemented.** Migrates users into a tenant from an external
+_auth0-demo-import._ **Not implemented.** Migrates users into a tenant from an external
 source, as three subcommands.
 
-### `demo bulk-import init`
+### `demo import init`
 
 Checks that a tenant and a user source are ready for bulk import.
 
@@ -132,7 +132,7 @@ Checks that a tenant and a user source are ready for bulk import.
 | `--tenant <name>` | Tenant directory name (skips interactive selection) |
 | `--source <path>` | Path to the external user data source               |
 
-### `demo bulk-import convert`
+### `demo import convert`
 
 Converts a user source into Auth0's bulk import user format.
 
@@ -142,7 +142,7 @@ Converts a user source into Auth0's bulk import user format.
 | `--output <path>`   | Path to write the converted file(s) to |
 | `--format <format>` | Source format to convert from          |
 
-### `demo bulk-import import`
+### `demo import import`
 
 Runs the Auth0 bulk import job against a converted user file.
 
