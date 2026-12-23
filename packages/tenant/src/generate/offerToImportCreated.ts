@@ -3,6 +3,7 @@ import { bootstrapTenant } from "../bootstrapTenant.js";
 import type { Auth0ManagementApiClient, EntityDefinition } from "../entityRegistry.js";
 import { runImportPreflightChecks } from "../importPreflight.js";
 import { importSingleFile } from "../pushEntity.js";
+import { reconcileActionTriggerBindings } from "../reconcileTriggerBindings.js";
 
 // What a generate handler reports back for each local record it actually wrote this run - never
 // what it merely touched/merged into (prompts-partials, prompts-text, pages, branding-ulp all
@@ -67,7 +68,22 @@ export async function offerToImportCreated(
         requireWriteAccess: true,
       }));
     }
-    const { filePath } = await importSingleFile(api, tenantDir, entity, baseFileName);
+    const { filePath, published } = await importSingleFile(
+      api,
+      tenantDir,
+      entity,
+      baseFileName
+    );
     printStepDone(`Imported ${filePath}`);
+
+    // A newly imported Action always deploys (see entityRegistry.ts's own "actions" entry), so
+    // `published` is set here for every one of them, not just a template that happened to set
+    // `all_changes_deployed` itself - this is what lets generate -> import -> bind-to-trigger
+    // happen in one run instead of leaving a freshly-deployed Action unbound until a later `push`.
+    if (entity.name === "actions" && published) {
+      await reconcileActionTriggerBindings(api, tenantDir, prompts, baseFileName, {
+        skipConfirm: autoConfirm,
+      });
+    }
   }
 }

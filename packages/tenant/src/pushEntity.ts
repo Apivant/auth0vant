@@ -70,12 +70,13 @@ async function settleAfterPublish(
   id: string,
   resolved: Record<string, unknown>,
   values: Map<string, string>,
-  fallback: Record<string, unknown>
+  fallback: Record<string, unknown>,
+  isImport: boolean
 ): Promise<WriteResult> {
   let published: Record<string, unknown> | undefined;
   let finalRecord = fallback;
   try {
-    published = await entity.publishAfterWrite?.(api, id, resolved);
+    published = await entity.publishAfterWrite?.(api, id, resolved, { isImport });
     if (published) finalRecord = await fetchLatestRecord(api, entity, id, resolved);
   } catch (err) {
     const recovered = await fetchLatestRecord(api, entity, id, resolved).catch(
@@ -157,7 +158,8 @@ export async function pushSingleFile(
     id,
     resolved,
     values,
-    fallback
+    fallback,
+    false
   );
 }
 
@@ -275,7 +277,8 @@ export async function importSingleFile(
       id,
       resolved,
       values,
-      withCreatedSecrets
+      withCreatedSecrets,
+      true
     );
   }
 
@@ -294,7 +297,8 @@ export async function importSingleFile(
     id,
     resolved,
     values,
-    withDeployedSecrets
+    withDeployedSecrets,
+    true
   );
 }
 

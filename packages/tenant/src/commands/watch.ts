@@ -326,7 +326,9 @@ async function runWatch(options: WatchOptions, prompts: PromptSession): Promise<
           );
         }
         if (entity.name === "actions" && published) {
-          await reconcileActionTriggerBindings(api, tenantDir, prompts, baseFileName);
+          await reconcileActionTriggerBindings(api, tenantDir, prompts, baseFileName, {
+            skipConfirm: false,
+          });
         }
         return;
       }
@@ -351,7 +353,9 @@ async function runWatch(options: WatchOptions, prompts: PromptSession): Promise<
         );
       }
       if (entity.name === "actions" && published) {
-        await reconcileActionTriggerBindings(api, tenantDir, prompts, baseFileName);
+        await reconcileActionTriggerBindings(api, tenantDir, prompts, baseFileName, {
+          skipConfirm: false,
+        });
       }
     } catch (err) {
       if (err instanceof ManagementApiError && err.status === 404) {

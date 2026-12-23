@@ -27,8 +27,12 @@ function assertIncludedTriggerId(id: string): void {
 // it instead), and `display_name` is sent to the API as-is on every push, so dropping it would
 // blank every binding's display name out. Used both after a pull (fetchTriggerRecord) and after a
 // push (updateTriggerRecord) - either one would otherwise write the untrimmed shape straight back
-// to disk.
-function trimBinding(binding: TriggerBinding): TriggerBinding {
+// to disk. Exported for reconcileTriggerBindings.ts's own reconcileActionTriggerBindings, which
+// calls api.triggers.updateBindings directly (not through updateTriggerRecord - it has no local
+// record's own bindings array to convert from) but still needs to write the same trimmed shape
+// back to tenants/<tenant>/triggers/<id>.json afterward, so that file doesn't go stale the moment
+// a binding is added outside of an explicit push/pull of the "triggers" entity.
+export function trimBinding(binding: TriggerBinding): TriggerBinding {
   return {
     id: binding.id,
     display_name: binding.display_name,

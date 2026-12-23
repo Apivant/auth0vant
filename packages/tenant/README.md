@@ -381,11 +381,21 @@ Streams, Token Exchange Profiles), not the generic trigger-bindings endpoint thi
 
 A trigger's `bindings` array is its live execution order. Reordering the array and pushing reorders
 the live bindings; removing an entry unbinds it; adding an entry with just an `action.id` binds that
-action fresh. This is separate from, and independent of, the automatic additive binding that already
+action fresh. This is separate from, and independent of, the additive binding offer that already
 happens whenever a deployed action lists a trigger in its own `supported_triggers`
-(`reconcileTriggerBindings.ts`, run from `push`/`watch`) - that reconciliation only ever adds a
-binding, never reorders or removes one, and runs whether or not this tenant has ever pulled
-`triggers` locally.
+(`reconcileTriggerBindings.ts`'s `reconcileActionTriggerBindings`, run from `push`/`watch`/
+generate's own `offerToImportCreated.ts`) - that reconciliation only ever adds a binding, never
+reorders or removes one, and runs whether or not this tenant has ever pulled `triggers` locally. It
+asks before binding (skippable via `push --yes`, or automatic during `generate --import`), and a
+"yes" writes the refreshed, trimmed bindings straight into this same `triggers/<id>.json` file
+afterward (confirmed with the user 2026-12-23 that generating, importing, and binding a brand-new
+Action should be able to happen in one pass) - so that file never silently drifts out of sync just
+because a binding happened outside of an explicit `pull`/`push` of `triggers` itself. The same
+file's `unbindActionFromTriggers` (used by `deleteEntity.ts` - see `delete`'s own "Deleting an
+Action" doc section) refreshes it the other way: every trigger an action is actually unbound from
+as part of deleting it gets its local file rewritten too, before the action itself is deleted, for
+the same reason - without this, a deleted action's `triggers/<id>.json` would keep showing it as
+bound (or, once deleted, point at an action id that no longer exists at all).
 
 `prompts-text` (displayed as "Custom Text") covers `/prompts/{prompt}/custom-text/{language}` -
 translated/overridden text for a prompt's screens, by language. Unlike `prompts-partials`, this
@@ -480,7 +490,25 @@ entity-specific code needed. Only a `webhook` destination can actually be change
 an `eventbridge` or `action` destination's whole `destination` is dropped from the request body
 rather than resent, confirmed by a real 400 against a real tenant (not just the published schema,
 which claims otherwise for `action` - see same README's "Only a webhook destination can be changed
-via update" section). `validate` already
+via update" section). Deleting one with an `action` destination also deletes that Action
+(`deleteEntity.ts`'s `deleteEventStreamDestinationAction`, called from `commands/delete.ts`) -
+unbound from the `event-stream` trigger first (`unbindActionFromTrigger`, since the generic
+per-action unbind this project otherwise does deliberately skips that trigger - see
+`reconcileTriggerBindings.ts`'s own `EXCLUDED_TRIGGER_IDS`), then removed entirely, through its own
+local file if one still represents it locally. Confirmed with the user 2026-12-23, after a real
+409 ("bound to a trigger") trying to delete the action directly - that trigger binding turns out to
+be real, auto-created by Auth0 as a side effect of being referenced this way, which this project's
+own `EXCLUDED_TRIGGER_IDS` had assumed wasn't the case. `deleteEntity.ts`'s
+`describeActionReference` generalizes this same "why can't this action be deleted" check beyond
+just event streams - it also names a `token-exchange-profiles/<name>.json` file still referencing
+the action by name (that entity has no pull/push support or delete-time cascade of its own, unlike
+event streams - see that generate handler's own comment - so this is a hard block only, telling the
+user to clear the reference by hand), since `EXCLUDED_TRIGGER_IDS` skips the generic per-action
+unbind for `custom-token-exchange` for the exact same reason it does for `event-stream`.
+`assertActionNotReferenced` (deleteEntity.ts) uses it as a backstop for `--file`/the orphan-scan
+modes; `delete`'s own `actions` file picker (`commands/delete.ts`'s `visibleFileNames`) uses it to
+hide every referenced action from its list up front, each with its own reason, rather than offer
+one that would just 409 or assert - see `docs/commands/delete.md`. `validate` already
 had real checks wired up for this entity before this project's own pull/push system existed (a
 legacy, `auth0-deploy-cli`-shape-compatible handler) - unlike `email-templates`' own mismatched
 legacy directory, this one already reads the same `event-streams/<name>.json` shape either way, so
@@ -742,11 +770,15 @@ hardcoded list mirroring the live OpenAPI reference's own `EventStreamSubscribeE
   there, on the `event-stream` trigger (the same trigger/version `generate`'s own standalone `Action`
   type already offers). Picking the latter is the one place this handler breaks from `generate`'s
   otherwise file-only norm (see `offerToImportCreated.ts`'s own comment on that norm) - it imports
-  _and deploys_ the new Action immediately (`all_changes_deployed: true`, passed through
-  `writeAction`'s new optional flag), rather than leaving it as a local-only draft the way a
-  standalone blank Action normally is, since there's no placeholder an `action` destination could
-  reference instead of a real, live id. No trigger-binding reconciliation needed afterward -
-  `event-stream` is one of `reconcileTriggerBindings.ts`'s own `EXCLUDED_TRIGGER_IDS`, since this
+  the new Action immediately, right there in the same flow, rather than leaving it as a local-only
+  draft the way a standalone blank Action normally is (it still deploys on import either way now -
+  see the "actions" entity's own `publishAfterWrite` - but every other Action import still goes
+  through generate's usual "Import this now?" confirm first; this one can't wait for that, since
+  there's no placeholder an `action` destination could reference instead of a real, live id).
+  `all_changes_deployed: true` (passed through `writeAction`'s own optional flag) is what also
+  marks it live/bound-ready the moment it's written, before import even runs. No trigger-binding
+  reconciliation needed afterward - `event-stream` is one of `reconcileTriggerBindings.ts`'s own
+  `EXCLUDED_TRIGGER_IDS`, since this
   destination id _is_ the whole binding; the generic bindings endpoint never comes into it.
 
 See `docs/commands/generate.md` for the `Solution > ...` template's `solution.json` format

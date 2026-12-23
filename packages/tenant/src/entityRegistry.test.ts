@@ -66,10 +66,12 @@ describe("custom-domains.publishAfterWrite", () => {
     const setDefault = vi.fn().mockResolvedValue({ domain: "login.example.com" });
     const api = { customDomains: { setDefault } } as unknown as Auth0ManagementApiClient;
 
-    const result = await entity.publishAfterWrite!(api, "cd_abc123", {
-      domain: "login.example.com",
-      is_default: true,
-    });
+    const result = await entity.publishAfterWrite!(
+      api,
+      "cd_abc123",
+      { domain: "login.example.com", is_default: true },
+      { isImport: false }
+    );
 
     expect(setDefault).toHaveBeenCalledWith({ domain: "login.example.com" });
     expect(result).toEqual({ domain: "login.example.com" });
@@ -80,13 +82,20 @@ describe("custom-domains.publishAfterWrite", () => {
     const api = { customDomains: { setDefault } } as unknown as Auth0ManagementApiClient;
 
     expect(
-      await entity.publishAfterWrite!(api, "cd_abc123", {
-        domain: "login.example.com",
-        is_default: false,
-      })
+      await entity.publishAfterWrite!(
+        api,
+        "cd_abc123",
+        { domain: "login.example.com", is_default: false },
+        { isImport: false }
+      )
     ).toBeUndefined();
     expect(
-      await entity.publishAfterWrite!(api, "cd_abc123", { domain: "login.example.com" })
+      await entity.publishAfterWrite!(
+        api,
+        "cd_abc123",
+        { domain: "login.example.com" },
+        { isImport: false }
+      )
     ).toBeUndefined();
     expect(setDefault).not.toHaveBeenCalled();
   });
@@ -200,7 +209,12 @@ describe("connections", () => {
     } as unknown as Auth0ManagementApiClient;
 
     await expect(
-      entity.publishAfterWrite!(api, "con_1", { enabled_clients: ["cl_1"] })
+      entity.publishAfterWrite!(
+        api,
+        "con_1",
+        { enabled_clients: ["cl_1"] },
+        { isImport: false }
+      )
     ).resolves.toEqual({ enabled_clients: ["cl_1"] });
     expect(updateEnabledClients).toHaveBeenCalledWith("con_1", [
       { client_id: "cl_1", status: true },
@@ -491,9 +505,12 @@ describe("action-modules.publishAfterWrite", () => {
       actionModules: { publishVersion },
     } as unknown as Auth0ManagementApiClient;
 
-    const result = await entity.publishAfterWrite!(api, "mod123", {
-      all_changes_published: true,
-    });
+    const result = await entity.publishAfterWrite!(
+      api,
+      "mod123",
+      { all_changes_published: true },
+      { isImport: false }
+    );
 
     expect(publishVersion).toHaveBeenCalledWith("mod123");
     expect(result).toEqual({ version_number: 2 });
@@ -506,9 +523,16 @@ describe("action-modules.publishAfterWrite", () => {
     } as unknown as Auth0ManagementApiClient;
 
     expect(
-      await entity.publishAfterWrite!(api, "mod123", { all_changes_published: false })
+      await entity.publishAfterWrite!(
+        api,
+        "mod123",
+        { all_changes_published: false },
+        { isImport: false }
+      )
     ).toBeUndefined();
-    expect(await entity.publishAfterWrite!(api, "mod123", {})).toBeUndefined();
+    expect(
+      await entity.publishAfterWrite!(api, "mod123", {}, { isImport: false })
+    ).toBeUndefined();
     expect(publishVersion).not.toHaveBeenCalled();
   });
 });
@@ -516,27 +540,56 @@ describe("action-modules.publishAfterWrite", () => {
 describe("actions.publishAfterWrite", () => {
   const entity = findEntityDefinition("actions")!;
 
-  it("deploys when all_changes_deployed is true", async () => {
+  it("deploys on push when all_changes_deployed is true", async () => {
     const deploy = vi.fn().mockResolvedValue({ status: "built" });
     const api = { actions: { deploy } } as unknown as Auth0ManagementApiClient;
 
-    const result = await entity.publishAfterWrite!(api, "act123", {
-      all_changes_deployed: true,
-    });
+    const result = await entity.publishAfterWrite!(
+      api,
+      "act123",
+      { all_changes_deployed: true },
+      { isImport: false }
+    );
 
     expect(deploy).toHaveBeenCalledWith("act123");
     expect(result).toEqual({ status: "built" });
   });
 
-  it("does nothing when all_changes_deployed is false or missing", async () => {
+  it("does nothing on push when all_changes_deployed is false or missing", async () => {
     const deploy = vi.fn();
     const api = { actions: { deploy } } as unknown as Auth0ManagementApiClient;
 
     expect(
-      await entity.publishAfterWrite!(api, "act123", { all_changes_deployed: false })
+      await entity.publishAfterWrite!(
+        api,
+        "act123",
+        { all_changes_deployed: false },
+        { isImport: false }
+      )
     ).toBeUndefined();
-    expect(await entity.publishAfterWrite!(api, "act123", {})).toBeUndefined();
+    expect(
+      await entity.publishAfterWrite!(api, "act123", {}, { isImport: false })
+    ).toBeUndefined();
     expect(deploy).not.toHaveBeenCalled();
+  });
+
+  it("deploys unconditionally on import, even when all_changes_deployed is false or missing", async () => {
+    const deploy = vi.fn().mockResolvedValue({ status: "built" });
+    const api = { actions: { deploy } } as unknown as Auth0ManagementApiClient;
+
+    expect(
+      await entity.publishAfterWrite!(
+        api,
+        "act123",
+        { all_changes_deployed: false },
+        { isImport: true }
+      )
+    ).toEqual({ status: "built" });
+    expect(
+      await entity.publishAfterWrite!(api, "act123", {}, { isImport: true })
+    ).toEqual({ status: "built" });
+    expect(deploy).toHaveBeenCalledTimes(2);
+    expect(deploy).toHaveBeenCalledWith("act123");
   });
 });
 

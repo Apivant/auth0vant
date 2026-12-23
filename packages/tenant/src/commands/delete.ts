@@ -10,8 +10,11 @@ import {
 import { bootstrapTenant } from "../bootstrapTenant.js";
 import {
   canDeleteEntity,
+  deleteEventStreamDestinationAction,
   deleteRemoteRecords,
   deleteSingleFile,
+  describeActionReference,
+  eventStreamDestinationActionId,
   planRemoteDeletion,
 } from "../deleteEntity.js";
 import {
@@ -26,10 +29,13 @@ import {
   hasCodeSidecars,
   localEntityNames,
   localFileNames,
+  localRecordsById,
+  readEntityRecord,
 } from "../localEntityFiles.js";
 import { reconcileActionModuleDeletion } from "../reconcileModuleVersion.js";
 import { resolveFileTarget } from "../resolveFileTarget.js";
 import { resolveTenantDomain } from "../resolveTenantDomain.js";
+import chalk from "chalk";
 
 interface DeleteOptions {
   tenant?: string;
@@ -52,6 +58,55 @@ function fileLabel(entity: EntityDefinition, baseFileName: string): string {
   return hasCodeSidecars(entity)
     ? `${entity.name}/${baseFileName}/`
     : `${entity.name}/${baseFileName}.json`;
+}
+
+// Every local "actions" file, minus the ones describeActionReference says are still referenced by
+// another entity (an event stream's own destination, or a token-exchange-profiles file's own
+// `action`) - deleting one of those directly 409s ("bound to a trigger"), so they're hidden from
+// this picker entirely, each with its own reason, rather than offered and left to fail (confirmed
+// with the user 2026-12-23). deleteEntity.ts's own assertActionNotReferenced still backstops
+// --file/the orphan sweep for the same reason, since this filtering only ever covers the
+// interactive picker here. A no-op, returning every file name unchanged, for every other entity.
+async function visibleFileNames(
+  tenantDir: string,
+  entity: EntityDefinition,
+  prompts: PromptSession
+): Promise<string[]> {
+  const fileNames = await localFileNames(tenantDir, entity);
+  if (entity.name !== "actions") return fileNames;
+
+  const visible: string[] = [];
+  const hidden: { baseFileName: string; reason: string }[] = [];
+  for (const baseFileName of fileNames) {
+    const record = await readEntityRecord(tenantDir, entity, baseFileName);
+    const reason = await describeActionReference(tenantDir, record);
+    if (reason) {
+      hidden.push({ baseFileName, reason });
+    } else {
+      visible.push(baseFileName);
+    }
+  }
+
+  if (hidden.length > 0) {
+    printStepInfo(
+      `${hidden.length} action${hidden.length === 1 ? "" : "s"} hidden - still referenced:`
+    );
+    for (const { baseFileName, reason } of hidden) {
+      prompts.print(chalk.gray(`  - ${baseFileName}: ${reason}`));
+    }
+  }
+  return visible;
+}
+
+// A human-readable label for an action id - its own local file's path when one still represents
+// it locally (the common case), or just the bare id when it's since become orphaned. Used to name
+// the action a cascading event-stream delete is also about to remove, both in the upfront
+// confirmation and in what gets printed once it's actually gone.
+async function describeActionById(tenantDir: string, actionId: string): Promise<string> {
+  const actionsEntity = findEntityDefinition("actions");
+  if (!actionsEntity) return actionId;
+  const baseFileName = (await localRecordsById(tenantDir, actionsEntity)).get(actionId);
+  return baseFileName ? `actions/${baseFileName}.json` : actionId;
 }
 
 // Reconciles every Action referencing a module that was just deleted - a no-op for every other
@@ -119,13 +174,30 @@ async function deleteOrphansAndReport(
     return;
   }
 
+  // "event-streams" with an `action` destination also deletes that action - named here, up front,
+  // for every orphan that cascades this way (confirmed with the user 2026-12-23: this has to be
+  // clear in the confirmation prompt, not just a surprise afterward).
+  const cascadeLabels = new Map<string, string>();
+  if (entity.name === "event-streams") {
+    for (const record of orphanedRemoteRecords) {
+      const actionId = eventStreamDestinationActionId(entity, record.record);
+      if (actionId) {
+        cascadeLabels.set(record.id, await describeActionById(tenantDir, actionId));
+      }
+    }
+  }
+
   printWarning(
     `About to permanently delete ${orphanedRemoteRecords.length} ${entity.name} record` +
       `${orphanedRemoteRecords.length === 1 ? "" : "s"} from "${domain}" - no local file ` +
       `represents ${orphanedRemoteRecords.length === 1 ? "it" : "them"}:`
   );
   for (const record of orphanedRemoteRecords) {
-    prompts.print(`  - ${record.label} (${record.id})`);
+    const cascadeLabel = cascadeLabels.get(record.id);
+    prompts.print(
+      `  - ${record.label} (${record.id})` +
+        (cascadeLabel ? ` - also deletes its destination action (${cascadeLabel})` : "")
+    );
   }
 
   const confirmed =
@@ -150,6 +222,19 @@ async function deleteOrphansAndReport(
   );
 
   const deletedIds = new Set(deleted);
+  for (const record of orphanedRemoteRecords) {
+    if (!deletedIds.has(record.id)) continue;
+    const deletedActionLabel = await deleteEventStreamDestinationAction(
+      api,
+      tenantDir,
+      entity,
+      record.record
+    );
+    if (deletedActionLabel) {
+      printStepDone(`Also deleted its destination action (${deletedActionLabel})`);
+    }
+  }
+
   const deletedLabels = orphanedRemoteRecords
     .filter((record) => deletedIds.has(record.id))
     .map((record) => record.label);
@@ -175,11 +260,17 @@ async function deleteSingleFileAndReport(
   domain: string
 ): Promise<void> {
   const label = fileLabel(entity, baseFileName);
-  const confirmed =
-    skipConfirm ||
-    (await prompts.confirm(
-      `Permanently delete "${label}" from "${domain}" and locally?`
-    ));
+  // Read once, up front - an "event-streams" file's own `destination` is only ever available
+  // before it's deleted, needed both for the confirmation message below and, after a "yes", for
+  // the cascade itself (deleteEventStreamDestinationAction).
+  const record = await readEntityRecord(tenantDir, entity, baseFileName);
+  const cascadeActionId = eventStreamDestinationActionId(entity, record);
+  const confirmMessage = cascadeActionId
+    ? `Permanently delete "${label}" from "${domain}" and locally - this will also delete its ` +
+      `destination action (${await describeActionById(tenantDir, cascadeActionId)})?`
+    : `Permanently delete "${label}" from "${domain}" and locally?`;
+
+  const confirmed = skipConfirm || (await prompts.confirm(confirmMessage));
   if (!confirmed) {
     printStepInfo("Skipped - nothing deleted.");
     return;
@@ -187,6 +278,16 @@ async function deleteSingleFileAndReport(
 
   await deleteSingleFile(api, tenantDir, entity, baseFileName);
   printStepDone(`Deleted ${label}`);
+
+  const deletedActionLabel = await deleteEventStreamDestinationAction(
+    api,
+    tenantDir,
+    entity,
+    record
+  );
+  if (deletedActionLabel) {
+    printStepDone(`Also deleted its destination action (${deletedActionLabel})`);
+  }
 
   await reportModuleDeletions(
     api,
@@ -273,17 +374,15 @@ async function promptAndDelete(
     }))
   );
   const entity = requireEntity(entityName);
-  const fileNames = await localFileNames(tenantDir, entity);
+  const fileNames = await visibleFileNames(tenantDir, entity, prompts);
   assert(fileNames.length > 0, `No local entities exist yet for "${entityName}".`);
-  // Nothing to pick between when there's only one candidate (always true for a singleton, e.g.
-  // "email-provider"'s one "provider" file) - skip straight to it instead of a pointless prompt.
-  const baseFileName =
-    fileNames.length === 1
-      ? fileNames[0]!
-      : await prompts.select(
-          "Which entity?",
-          fileNames.map((name) => ({ label: name, value: name }))
-        );
+  // Always asked, even with only one candidate (confirmed with the user 2026-12-23) - a deletion
+  // is irreversible, so the one being targeted should always be an explicit choice, not an
+  // automatic skip past the only option that happened to be there.
+  const baseFileName = await prompts.select(
+    "Which entity?",
+    fileNames.map((name) => ({ label: name, value: name }))
+  );
   await deleteSingleFileAndReport(
     api,
     tenantDir,

@@ -2,34 +2,52 @@ import { strict as assert } from "node:assert";
 import type { PromptSession } from "auth0vant/packages/core/src/index.js";
 import type { Auth0ManagementApiClient } from "./entityRegistry.js";
 import { findEntityDefinition } from "./entityRegistry.js";
-import { readEntityRecord } from "./localEntityFiles.js";
+import { readEntityRecord, writeEntityRecord } from "./localEntityFiles.js";
+import { trimBinding } from "./triggersEntity.js";
 
-// Trigger types bound through a different resource entirely, not the generic trigger-bindings
-// endpoint used below - binding an action to these the normal way would be wrong, not just
-// redundant. custom-token-exchange actions are wired via Token Exchange Profiles
-// (generate/entity-handlers/tokenExchangeProfiles.ts); event-stream actions via the separate
-// event-streams entity (validate/utils/definitions.ts). Ported from the legacy
-// src/deploy/buildTriggers.ts's own EXCLUDED_TRIGGER_IDS. Exported for triggersEntity.ts, which
-// excludes the same two trigger ids from the "triggers" entity for the same reason.
+// Trigger types managed through a different resource entirely, not the generic add/remove
+// reconciliation this file otherwise does - custom-token-exchange actions are wired via Token
+// Exchange Profiles (generate/entity-handlers/tokenExchangeProfiles.ts); event-stream actions via
+// the separate event-streams entity (validate/utils/definitions.ts), which is also what actually
+// creates the binding this project never has to (an event stream's own `action` destination
+// auto-binds its action to the "event-stream" trigger as a side effect, confirmed 2026-12-23 after
+// a real tenant refused to delete one of these with a 409 "bound to a trigger" - so the generic
+// bindings endpoint *does* still apply here, this project just never needs to call it to bind one;
+// EXCLUDED_TRIGGER_IDS only means "this project's own reconciliation doesn't manage this trigger",
+// not "no real binding exists"). deleteEntity.ts's deleteEventStreamDestinationAction unbinds the
+// "event-stream" case directly, via unbindActionFromTrigger, specifically because
+// unbindActionFromTriggers' own generic per-action scan (below) skips it for this same reason.
+// Ported from the legacy src/deploy/buildTriggers.ts's own EXCLUDED_TRIGGER_IDS. Exported for
+// triggersEntity.ts, which excludes the same two trigger ids from the "triggers" entity itself.
 export const EXCLUDED_TRIGGER_IDS = ["event-stream", "custom-token-exchange"];
 
-// After a push/import leaves a local action deployed (`all_changes_deployed: true`), makes sure
-// it's bound to each of its `supported_triggers` - additive only, by design (confirmed with the
-// user 2026-12-08): an action's `all_changes_deployed` only describes whether its code is built
-// and deployed, not whether it should be live in a flow (the Management API's own `Action` type
-// has no "is this bound" field at all - a trigger's own binding list is the only ground truth), so
-// this never removes a binding on its own, and never prompts before adding one either - deploying
-// an action and leaving it unbound is a perfectly normal, intentional state to sit in. Called once
-// per pushed/imported baseFileName from push.ts/watch.ts, mirroring reconcileModuleVersion.ts's
-// reconcileAfterModulePublish call sites.
+// After a push/import leaves a local action deployed (`all_changes_deployed: true`), offers to
+// bind it to each of its `supported_triggers` it isn't already bound to - additive only, by design
+// (confirmed with the user 2026-12-08): an action's `all_changes_deployed` only describes whether
+// its code is built and deployed, not whether it should be live in a flow (the Management API's
+// own `Action` type has no "is this bound" field at all - a trigger's own binding list is the only
+// ground truth), so this never removes a binding on its own. Asks once per not-yet-bound trigger
+// (skippable via `options.skipConfirm`, same convention as reconcileModuleVersion.ts's own
+// skipConfirm) rather than binding silently - confirmed with the user 2026-12-23 that generating,
+// importing, and binding a brand-new Action should be able to happen in one go, which needs this to
+// actually ask instead of leaving a freshly-deployed Action unbound until someone remembers to wire
+// it up by hand. A "yes" also writes the refreshed bindings straight back to
+// tenants/<tenant>/triggers/<id>.json (same trimmed shape a `push`/`pull` of the "triggers" entity
+// itself would write - see triggersEntity.ts's trimBinding) - otherwise that file would silently go
+// stale the moment this binds something outside of an explicit push/pull of "triggers". Called once
+// per pushed/imported baseFileName from push.ts/watch.ts/generate's offerToImportCreated.ts,
+// mirroring reconcileModuleVersion.ts's reconcileAfterModulePublish call sites.
 export async function reconcileActionTriggerBindings(
   api: Auth0ManagementApiClient,
   tenantDir: string,
   prompts: PromptSession,
-  baseFileName: string
+  baseFileName: string,
+  options: { skipConfirm: boolean }
 ): Promise<void> {
   const actionsEntity = findEntityDefinition("actions");
   assert(actionsEntity, 'No "actions" entity registered.');
+  const triggersEntity = findEntityDefinition("triggers");
+  assert(triggersEntity, 'No "triggers" entity registered.');
 
   const record = await readEntityRecord(tenantDir, actionsEntity, baseFileName);
   if (record.all_changes_deployed !== true) return;
@@ -53,6 +71,13 @@ export async function reconcileActionTriggerBindings(
     const bindings = await api.triggers.listBindings(triggerId);
     if (bindings.some((binding) => binding.action?.id === id)) continue; // already bound
 
+    if (!options.skipConfirm) {
+      const proceed = await prompts.confirm(
+        `Bind "${displayName}" to trigger "${triggerId}" now that it's deployed?`
+      );
+      if (!proceed) continue;
+    }
+
     // The update call replaces the *entire* bindings list in one shot, so every existing binding
     // - including one for an action this tool doesn't track at all (bound from the dashboard, an
     // installed integration, etc.) - has to be echoed back exactly as read, not just the one
@@ -70,22 +95,70 @@ export async function reconcileActionTriggerBindings(
       display_name: displayName,
     };
 
-    await api.triggers.updateBindings(triggerId, [...existingRefs, newRef]);
+    const updated = await api.triggers.updateBindings(triggerId, [
+      ...existingRefs,
+      newRef,
+    ]);
+    await writeEntityRecord(tenantDir, triggersEntity, {
+      trigger_id: triggerId,
+      bindings: updated.map(trimBinding),
+    });
     prompts.print(`Bound "${displayName}" to trigger "${triggerId}".`);
   }
 }
 
+// Unbinds one action from one specific trigger id, live, and refreshes that trigger's own local
+// tenants/<tenant>/triggers/<id>.json file to match (same trimmed shape a real pull/push of
+// "triggers" would write - see triggersEntity.ts's trimBinding) - rather than leaving that file
+// claiming a binding that no longer exists, or even still pointing at an action that's about to be
+// deleted entirely. A no-op (returns false) when the action wasn't actually bound to this trigger.
+// Factored out of unbindActionFromTriggers' own loop body so deleteEntity.ts's own
+// deleteEventStreamDestinationAction can target just the one trigger id it needs ("event-stream") -
+// EXCLUDED_TRIGGER_IDS deliberately keeps that one out of unbindActionFromTriggers' own generic
+// per-action scan (see that const's own comment), so this is the only way to unbind it.
+export async function unbindActionFromTrigger(
+  api: Auth0ManagementApiClient,
+  tenantDir: string,
+  triggerId: string,
+  actionId: string
+): Promise<boolean> {
+  const triggersEntity = findEntityDefinition("triggers");
+  assert(triggersEntity, 'No "triggers" entity registered.');
+
+  const bindings = await api.triggers.listBindings(triggerId);
+  if (!bindings.some((binding) => binding.action?.id === actionId)) return false;
+
+  // Echoes back every other binding unchanged, by its own binding_id - same approach
+  // reconcileActionTriggerBindings uses to add one, just filtering one out here instead.
+  const remainingRefs = bindings
+    .filter((binding) => binding.action?.id !== actionId)
+    .map((binding) => ({
+      ref: { type: "binding_id" as const, value: binding.id as string },
+      display_name: binding.display_name,
+    }));
+
+  const updated = await api.triggers.updateBindings(triggerId, remainingRefs);
+  await writeEntityRecord(tenantDir, triggersEntity, {
+    trigger_id: triggerId,
+    bindings: updated.map(trimBinding),
+  });
+  return true;
+}
+
 // Removes an action from every trigger it's currently bound to - the Management API refuses to
 // hard-delete an action while it's still bound, so deleteEntity.ts calls this first, both for a
-// single-file delete and an orphan sweep. Scans every trigger id rather than relying on a local
-// "actions" record's own `supported_triggers` (that list only says what a trigger *could* bind to,
-// not where it's actually bound - and an orphaned remote record has no local file at all to read
-// one from). EXCLUDED_TRIGGER_IDS is skipped for the same reason triggersEntity.ts's own records
-// exclude them - those triggers bind through a different resource entirely, never the generic
-// bindings endpoint this touches. Returns the trigger ids the action was actually unbound from, for
-// the caller to report.
+// single-file delete and an orphan sweep, before the action itself is actually deleted. Scans every
+// trigger id rather than relying on a local "actions" record's own `supported_triggers` (that list
+// only says what a trigger *could* bind to, not where it's actually bound - and an orphaned remote
+// record has no local file at all to read one from). EXCLUDED_TRIGGER_IDS is skipped for the same
+// reason triggersEntity.ts's own records exclude them - those triggers bind through a different
+// resource entirely, never the generic bindings endpoint this touches (`event-stream` turned out to
+// be an exception to that, in practice - see deleteEventStreamDestinationAction's own comment on
+// why it still needs unbindActionFromTrigger directly for that one). Returns the trigger ids the
+// action was actually unbound from, for the caller to report.
 export async function unbindActionFromTriggers(
   api: Auth0ManagementApiClient,
+  tenantDir: string,
   actionId: string
 ): Promise<string[]> {
   const triggers = await api.triggers.listTriggers();
@@ -94,21 +167,9 @@ export async function unbindActionFromTriggers(
   for (const trigger of triggers) {
     const triggerId = trigger.id;
     if (EXCLUDED_TRIGGER_IDS.includes(triggerId)) continue;
-
-    const bindings = await api.triggers.listBindings(triggerId);
-    if (!bindings.some((binding) => binding.action?.id === actionId)) continue;
-
-    // Echoes back every other binding unchanged, by its own binding_id - same approach
-    // reconcileActionTriggerBindings uses to add one, just filtering one out here instead.
-    const remainingRefs = bindings
-      .filter((binding) => binding.action?.id !== actionId)
-      .map((binding) => ({
-        ref: { type: "binding_id" as const, value: binding.id as string },
-        display_name: binding.display_name,
-      }));
-
-    await api.triggers.updateBindings(triggerId, remainingRefs);
-    unboundFrom.push(triggerId);
+    if (await unbindActionFromTrigger(api, tenantDir, triggerId, actionId)) {
+      unboundFrom.push(triggerId);
+    }
   }
 
   return unboundFrom;

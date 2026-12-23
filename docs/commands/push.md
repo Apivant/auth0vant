@@ -16,7 +16,7 @@ demo push [options]
 | `--entity <name...>`  | Update every existing local record for one or more entity types. A new (not yet imported) local file is skipped and reported, not treated as an error. |
 | `--all`               | Update every existing local record for every entity type that has a local directory.           |
 | `--import`            | Create local files that don't have an identifier yet, instead of updating ones that do. Combine with `--entity`/`--all` to skip the one-or-all prompt within each entity. When more than one entity type is involved, they're imported in dependency order regardless of flag order. |
-| `--yes`               | Skip the confirmation before bumping and redeploying any action affected by an action module version publish, and (during `--import`) decline any secret-placeholder-scaffold prompt rather than asking. |
+| `--yes`               | Skip the confirmation before bumping and redeploying any action affected by an action module version publish, skip the confirmation before binding a newly deployed action to its trigger(s) (always binding instead), and (during `--import`) decline any secret-placeholder-scaffold prompt rather than asking. |
 | `--changed-only`      | Not implemented yet.                                                        |
 | `--delete`            | Not implemented - use the separate `demo delete` command instead.          |
 
@@ -46,6 +46,16 @@ for a file:
 - Re-running import once the `.env` values are filled in picks it back up normally.
 - `--yes` skips the secret-placeholder-scaffold prompt here, always declining it, since there's no
   way to supply an env var name non-interactively.
+
+## Importing an Action
+
+Importing a new `actions` file always deploys it, regardless of whether its local file has
+`all_changes_deployed: true` - a later `push` of that same (now-existing) Action still only
+redeploys when the local file says so. Once deployed, for each of its `supported_triggers` it isn't
+already bound to, you're asked whether to bind it now - a "yes" binds it live and writes the
+refreshed bindings straight into `tenants/<tenant>/triggers/<id>.json` too, so that file never goes
+stale. `--yes` skips this confirmation and always binds. This is what lets generating an Action,
+importing it, and having it actually running happen in one pass.
 
 ## Tenant-specific unwritable flags
 

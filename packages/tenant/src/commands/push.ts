@@ -75,19 +75,24 @@ async function reportModulePublishes(
 
 // Reconciles trigger bindings for every "actions" push/import that just deployed - a no-op list
 // for every other entity. `publishes` already only contains records whose publishAfterWrite
-// actually ran (i.e. were locally marked `all_changes_deployed: true`), so no extra filtering is
-// needed here - see reconcileTriggerBindings.ts's reconcileActionTriggerBindings for the add-only
-// binding logic itself.
+// actually ran (either a push that was locally marked `all_changes_deployed: true`, or any import
+// at all - imports always deploy now, see entityRegistry.ts's own "actions" entry), so no extra
+// filtering is needed here - see reconcileTriggerBindings.ts's reconcileActionTriggerBindings for
+// the add-only binding logic itself. `skipConfirm` is --yes, same flag reportModulePublishes above
+// already answers to.
 async function reportActionTriggerBindings(
   api: Auth0ManagementApiClient,
   tenantDir: string,
   prompts: PromptSession,
   entity: EntityDefinition,
-  publishes: { baseFileName: string; response: Record<string, unknown> }[]
+  publishes: { baseFileName: string; response: Record<string, unknown> }[],
+  skipConfirm: boolean
 ): Promise<void> {
   if (entity.name !== "actions") return;
   for (const { baseFileName } of publishes) {
-    await reconcileActionTriggerBindings(api, tenantDir, prompts, baseFileName);
+    await reconcileActionTriggerBindings(api, tenantDir, prompts, baseFileName, {
+      skipConfirm,
+    });
   }
 }
 
@@ -144,7 +149,14 @@ async function pushAndReport(
     await confirmAndRemoveMissingRecord(prompts, tenantDir, entity, baseFileName);
   }
   await reportModulePublishes(api, tenantDir, prompts, entity, published, skipConfirm);
-  await reportActionTriggerBindings(api, tenantDir, prompts, entity, published);
+  await reportActionTriggerBindings(
+    api,
+    tenantDir,
+    prompts,
+    entity,
+    published,
+    skipConfirm
+  );
 }
 
 // Shared by --file and the interactive "specific file" picker.
@@ -173,9 +185,14 @@ async function pushSingleFileOrConfirmDeletion(
         [{ baseFileName, response: published }],
         skipConfirm
       );
-      await reportActionTriggerBindings(api, tenantDir, prompts, entity, [
-        { baseFileName, response: published },
-      ]);
+      await reportActionTriggerBindings(
+        api,
+        tenantDir,
+        prompts,
+        entity,
+        [{ baseFileName, response: published }],
+        skipConfirm
+      );
     }
   } catch (err) {
     if (err instanceof ManagementApiError && err.status === 404) {
@@ -234,7 +251,14 @@ async function importAllForEntityAndReport(
   }
   created.forEach((filePath) => reportCustomDomainVerification(entity, filePath));
   await reportModulePublishes(api, tenantDir, prompts, entity, published, skipConfirm);
-  await reportActionTriggerBindings(api, tenantDir, prompts, entity, published);
+  await reportActionTriggerBindings(
+    api,
+    tenantDir,
+    prompts,
+    entity,
+    published,
+    skipConfirm
+  );
 }
 
 // Imports one specific new local file and reports on it - shared by the single-entity and
@@ -281,9 +305,14 @@ async function importFileAndReport(
       [{ baseFileName, response: published }],
       skipConfirm
     );
-    await reportActionTriggerBindings(api, tenantDir, prompts, entity, [
-      { baseFileName, response: published },
-    ]);
+    await reportActionTriggerBindings(
+      api,
+      tenantDir,
+      prompts,
+      entity,
+      [{ baseFileName, response: published }],
+      skipConfirm
+    );
   }
 }
 

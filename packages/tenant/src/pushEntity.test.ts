@@ -218,8 +218,8 @@ describe("pushSingleFile", () => {
     const entityWithPublish: EntityDefinition = {
       ...fakeEntity,
       identifierField: "id",
-      publishAfterWrite: async (_api, id, record) => {
-        calls.push({ id, record });
+      publishAfterWrite: async (_api, id, record, context) => {
+        calls.push({ id, record, context });
         return { version_number: 2 };
       },
     };
@@ -230,6 +230,7 @@ describe("pushSingleFile", () => {
       {
         id: "abc123",
         record: { id: "abc123", name: "My Module", all_changes_published: true },
+        context: { isImport: false },
       },
     ]);
   });
@@ -618,15 +619,21 @@ describe("importSingleFile", () => {
     const calls: unknown[] = [];
     const entityWithPublish: EntityDefinition = {
       ...fakeEntity,
-      publishAfterWrite: async (_api, id, record) => {
-        calls.push({ id, record });
+      publishAfterWrite: async (_api, id, record, context) => {
+        calls.push({ id, record, context });
         return undefined;
       },
     };
 
     await importSingleFile(fakeApi, dir, entityWithPublish, "New Module");
 
-    expect(calls).toEqual([{ id: "created-New Module", record: { name: "New Module" } }]);
+    expect(calls).toEqual([
+      {
+        id: "created-New Module",
+        record: { name: "New Module" },
+        context: { isImport: true },
+      },
+    ]);
   });
 
   it("re-fetches and writes entity.get's response when publishAfterWrite published something, with no afterCreate", async () => {
@@ -717,15 +724,17 @@ describe("importSingleFile", () => {
     const entityWithBoth: EntityDefinition = {
       ...fakeEntity,
       afterCreate: (record) => ({ ...record, callbacks: ["http://localhost:3000"] }),
-      publishAfterWrite: async (_api, id, record) => {
-        calls.push({ id, record });
+      publishAfterWrite: async (_api, id, record, context) => {
+        calls.push({ id, record, context });
         return undefined;
       },
     };
 
     await importSingleFile(fakeApi, dir, entityWithBoth, "New App");
 
-    expect(calls).toEqual([{ id: "created-New App", record: { name: "New App" } }]);
+    expect(calls).toEqual([
+      { id: "created-New App", record: { name: "New App" }, context: { isImport: true } },
+    ]);
   });
 });
 

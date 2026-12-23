@@ -1,4 +1,6 @@
 import { strict as assert } from "node:assert";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { join } from "node:path";
 import { ManagementApiError } from "auth0vant/packages/core/src/index.js";
 import {
   findEntityDefinition,
@@ -12,13 +14,21 @@ import {
   readEntityRecord,
   removeLocalRecord,
 } from "./localEntityFiles.js";
-import { unbindActionFromTriggers } from "./reconcileTriggerBindings.js";
+import {
+  unbindActionFromTrigger,
+  unbindActionFromTriggers,
+} from "./reconcileTriggerBindings.js";
 
 export interface OrphanedRemoteRecord {
   id: string;
   // Built from entity.fileName(record), same as a local file's own name would be - there's no
   // local file for one of these, so this is the only human-readable label available for it.
   label: string;
+  // The full live record list() returned it as - kept generic (not event-streams-specific) even
+  // though deleteEventStreamDestinationAction is its only reader today, same spirit as
+  // CreatedRecord elsewhere in this project. Needed there specifically because an event stream's
+  // own `destination` is only ever available before it's deleted, never after.
+  record: Record<string, unknown>;
 }
 
 // Whether this entity can be removed from the tenant at all - a real delete() (most entities,
@@ -84,7 +94,7 @@ export async function planRemoteDeletion(
     if (typeof id !== "string") continue;
     remoteIds.add(id);
     if (!localIds.has(id)) {
-      orphanedRemoteRecords.push({ id, label: entity.fileName(record) });
+      orphanedRemoteRecords.push({ id, label: entity.fileName(record), record });
     }
   }
 
@@ -101,11 +111,12 @@ export async function planRemoteDeletion(
 // cleanly in one pass, same as deleting it by hand in the dashboard requires doing manually.
 async function unbindIfAction(
   api: Auth0ManagementApiClient,
+  tenantDir: string,
   entity: EntityDefinition,
   id: string
 ): Promise<void> {
   if (entity.name !== "actions") return;
-  await unbindActionFromTriggers(api, id);
+  await unbindActionFromTriggers(api, tenantDir, id);
 }
 
 // The Management API would happily delete a vault connection a flow's own actions[] still
@@ -171,6 +182,120 @@ async function assertNoFormReferencesFlow(
   );
 }
 
+// The action id an "event-streams" record's own `destination.configuration.action_id` points at -
+// undefined for a webhook/eventbridge destination, or any entity other than "event-streams".
+// Exported for commands/delete.ts's own use, both to build its confirmation message and to report
+// on the cascade below.
+export function eventStreamDestinationActionId(
+  entity: EntityDefinition,
+  record: Record<string, unknown>
+): string | undefined {
+  if (entity.name !== "event-streams") return undefined;
+  const destination = record.destination as
+    { type?: unknown; configuration?: { action_id?: unknown } } | undefined;
+  if (destination?.type !== "action") return undefined;
+  const actionId = destination.configuration?.action_id;
+  return typeof actionId === "string" ? actionId : undefined;
+}
+
+// Every local event-streams file's own destination action id, keyed by that id -> the event
+// stream's own baseFileName. One of describeActionReference's two sources, just below.
+export async function eventStreamActionReferences(
+  tenantDir: string
+): Promise<Map<string, string>> {
+  const eventStreamsEntity = findEntityDefinition("event-streams");
+  const refs = new Map<string, string>();
+  if (!eventStreamsEntity) return refs;
+
+  for (const baseFileName of await localFileNames(tenantDir, eventStreamsEntity)) {
+    const record = await readEntityRecord(tenantDir, eventStreamsEntity, baseFileName);
+    const actionId = eventStreamDestinationActionId(eventStreamsEntity, record);
+    if (actionId) refs.set(actionId, baseFileName);
+  }
+  return refs;
+}
+
+// "token-exchange-profiles" has no entityRegistry.ts entity at all (generate-only - pull/push
+// doesn't support it yet, see tokenExchangeProfiles.ts's own "Returns [] unconditionally" comment),
+// so this reads its raw local directory directly rather than through localFileNames/
+// readEntityRecord, which both need a registered EntityDefinition. References an action by its own
+// `name` (not an id - a profile has no action_id field of its own the way an event stream's
+// destination does).
+async function tokenExchangeProfileActionReferences(
+  tenantDir: string
+): Promise<Map<string, string>> {
+  const profilesDir = join(tenantDir, "token-exchange-profiles");
+  const refs = new Map<string, string>();
+  if (!existsSync(profilesDir)) return refs;
+
+  for (const entry of readdirSync(profilesDir, { withFileTypes: true })) {
+    if (!entry.isFile() || !entry.name.endsWith(".json")) continue;
+    try {
+      const record = JSON.parse(
+        readFileSync(join(profilesDir, entry.name), "utf-8")
+      ) as Record<string, unknown>;
+      if (typeof record.action === "string") {
+        refs.set(record.action, entry.name.slice(0, -".json".length));
+      }
+    } catch {
+      continue; // not valid JSON - not a record we can check, same as localRecordsById's own
+      // defensive handling of an unreadable file.
+    }
+  }
+  return refs;
+}
+
+// Every reason a local Action can't be deleted directly, in one place: it's still referenced -by
+// id, from an event stream's own `destination`, or by name, from a token-exchange-profiles file's
+// own `action` field - from another entity whose trigger binding this project's generic per-action
+// unbind deliberately skips (EXCLUDED_TRIGGER_IDS covers both "event-stream" and
+// "custom-token-exchange", for the same reason - see that const's own comment). Each reason string
+// already names what to do about it, since only the event-stream case has a cascade this tool can
+// run (deleteEventStreamDestinationAction) - a token-exchange-profiles reference has to be cleared
+// by hand, there being no entity here to delete it through at all. Returns undefined when nothing
+// references this action. Exported for commands/delete.ts's own "actions" file picker
+// (visibleFileNames), which hides every referenced action from its list with this same reason,
+// rather than let a pick end in the assert below.
+export async function describeActionReference(
+  tenantDir: string,
+  record: Record<string, unknown>
+): Promise<string | undefined> {
+  const id = record.id;
+  if (typeof id === "string") {
+    const eventStreamName = (await eventStreamActionReferences(tenantDir)).get(id);
+    if (eventStreamName) {
+      return `referenced by event stream "${eventStreamName}"`;
+    }
+  }
+
+  const name = record.name;
+  if (typeof name === "string") {
+    const profileName = (await tokenExchangeProfileActionReferences(tenantDir)).get(name);
+    if (profileName) {
+      return `referenced by token exchange "${profileName}"`;
+    }
+  }
+
+  return undefined;
+}
+
+// The Management API would happily delete an Action still referenced this way, leaving the
+// referencing record pointing at a dead action forever after - a no-op for every other entity,
+// since only "actions" can be referenced like this. commands/delete.ts's own interactive file
+// picker already hides every one of these from its "actions" list entirely (with its own info line
+// - see describeActionReference's own comment), so this assert is a defensive backstop for --file
+// and the orphan-sweep paths, not the primary UX (confirmed with the user 2026-12-23).
+async function assertActionNotReferenced(
+  tenantDir: string,
+  entity: EntityDefinition,
+  record: Record<string, unknown>
+): Promise<void> {
+  if (entity.name !== "actions") return;
+
+  const reason = await describeActionReference(tenantDir, record);
+  assert(!reason, `Can't delete this action - it's ${reason}.`);
+}
+
 // Deletes every given remote record, one at a time - not in parallel, since each is its own
 // irreversible side effect, same reasoning as importAllNewFiles. A 404 (already gone - e.g.
 // deleted by someone else between planning this and running it) is swallowed rather than erroring
@@ -186,10 +311,11 @@ export async function deleteRemoteRecords(
 ): Promise<string[]> {
   const remove = resolveDeleteFn(entity);
   const deletedIds: string[] = [];
-  for (const { id } of records) {
-    await unbindIfAction(api, entity, id);
+  for (const { id, record } of records) {
+    await unbindIfAction(api, tenantDir, entity, id);
     await assertNoFlowReferencesConnection(tenantDir, entity, id);
     await assertNoFormReferencesFlow(tenantDir, entity, id);
+    await assertActionNotReferenced(tenantDir, entity, record);
     try {
       await remove(api, id);
     } catch (err) {
@@ -230,9 +356,10 @@ export async function deleteSingleFile(
     // Safe: canDeleteRemotely's own non-singleton branch already checked `typeof id ===
     // "string"` above - TS just doesn't carry that narrowing through the ternary.
     const remoteId = entity.isSingleton ? "" : (id as string);
-    await unbindIfAction(api, entity, remoteId);
+    await unbindIfAction(api, tenantDir, entity, remoteId);
     await assertNoFlowReferencesConnection(tenantDir, entity, remoteId);
     await assertNoFormReferencesFlow(tenantDir, entity, remoteId);
+    await assertActionNotReferenced(tenantDir, entity, record);
     try {
       await resolveDeleteFn(entity)(api, remoteId);
     } catch (err) {
@@ -240,4 +367,47 @@ export async function deleteSingleFile(
     }
   }
   await removeLocalRecord(tenantDir, entity, baseFileName);
+}
+
+// After an event stream with an `action` destination is deleted, its backing Action is unbound
+// from the "event-stream" trigger (via unbindActionFromTrigger directly, since
+// unbindActionFromTriggers' own generic per-action scan skips that trigger on purpose - see
+// EXCLUDED_TRIGGER_IDS' own comment) and then deleted outright too, not just unbound and left
+// around (confirmed with the user 2026-12-23: it only ever existed for this one event stream, so
+// deleting the event stream should get rid of it for good - commands/delete.ts's own confirmation
+// prompt is what's expected to have already told the user this was coming; this function itself
+// never asks). Deletes through the action's own local file when one still represents it locally
+// (the common case), or straight off the live tenant if it's since become orphaned (no local file,
+// but still live and still referenced). A no-op, returning undefined, for every other entity,
+// destination type, or an event stream with no `action` destination at all. `record` has to be the
+// event stream's own pre-deletion content - once it's actually deleted there's no `destination` to
+// read back.
+export async function deleteEventStreamDestinationAction(
+  api: Auth0ManagementApiClient,
+  tenantDir: string,
+  entity: EntityDefinition,
+  record: Record<string, unknown>
+): Promise<string | undefined> {
+  const actionId = eventStreamDestinationActionId(entity, record);
+  if (!actionId) return undefined;
+
+  await unbindActionFromTrigger(api, tenantDir, "event-stream", actionId);
+
+  const actionsEntity = findEntityDefinition("actions");
+  assert(actionsEntity, 'No "actions" entity registered.');
+
+  const localActionIds = await localRecordsById(tenantDir, actionsEntity);
+  const baseFileName = localActionIds.get(actionId);
+  if (baseFileName) {
+    await deleteSingleFile(api, tenantDir, actionsEntity, baseFileName);
+    return baseFileName;
+  }
+
+  // Orphaned - still live, but no local file left to delete it through.
+  try {
+    await resolveDeleteFn(actionsEntity)(api, actionId);
+  } catch (err) {
+    if (!(err instanceof ManagementApiError && err.status === 404)) throw err;
+  }
+  return actionId;
 }

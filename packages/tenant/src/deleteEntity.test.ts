@@ -1,13 +1,20 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { access, mkdir, mkdtemp, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ManagementApiError } from "auth0vant/packages/core/src/index.js";
-import type { Auth0ManagementApiClient, EntityDefinition } from "./entityRegistry.js";
+import {
+  findEntityDefinition,
+  type Auth0ManagementApiClient,
+  type EntityDefinition,
+} from "./entityRegistry.js";
+import { writeEntityRecord } from "./localEntityFiles.js";
 import {
   canDeleteEntity,
+  deleteEventStreamDestinationAction,
   deleteRemoteRecords,
   deleteSingleFile,
+  describeActionReference,
   planRemoteDeletion,
 } from "./deleteEntity.js";
 
@@ -122,7 +129,9 @@ describe("planRemoteDeletion", () => {
 
     const plan = await planRemoteDeletion(fakeApi, dir, fakeEntity);
 
-    expect(plan.orphanedRemoteRecords).toEqual([{ id: "def456", label: "Orphaned App" }]);
+    expect(plan.orphanedRemoteRecords).toEqual([
+      { id: "def456", label: "Orphaned App", record: fakeClients[1] },
+    ]);
     expect(plan.localOnlyFileNames).toEqual([]);
   });
 
@@ -149,8 +158,8 @@ describe("planRemoteDeletion", () => {
     const plan = await planRemoteDeletion(fakeApi, dir, fakeEntity);
 
     expect(plan.orphanedRemoteRecords).toEqual([
-      { id: "abc123", label: "My App" },
-      { id: "def456", label: "Orphaned App" },
+      { id: "abc123", label: "My App", record: fakeClients[0] },
+      { id: "def456", label: "Orphaned App", record: fakeClients[1] },
     ]);
     expect(plan.localOnlyFileNames).toEqual([]);
   });
@@ -189,8 +198,8 @@ describe("deleteRemoteRecords", () => {
     };
 
     const result = await deleteRemoteRecords(fakeApi, "unused", entity, [
-      { id: "abc123", label: "My App" },
-      { id: "def456", label: "Orphaned App" },
+      { id: "abc123", label: "My App", record: {} },
+      { id: "def456", label: "Orphaned App", record: {} },
     ]);
 
     expect(result).toEqual(["abc123", "def456"]);
@@ -208,8 +217,8 @@ describe("deleteRemoteRecords", () => {
     };
 
     const result = await deleteRemoteRecords(fakeApi, "unused", entity, [
-      { id: "abc123", label: "My App" },
-      { id: "def456", label: "Orphaned App" },
+      { id: "abc123", label: "My App", record: {} },
+      { id: "def456", label: "Orphaned App", record: {} },
     ]);
 
     expect(result).toEqual(["abc123", "def456"]);
@@ -224,7 +233,9 @@ describe("deleteRemoteRecords", () => {
     };
 
     await expect(
-      deleteRemoteRecords(fakeApi, "unused", entity, [{ id: "abc123", label: "My App" }])
+      deleteRemoteRecords(fakeApi, "unused", entity, [
+        { id: "abc123", label: "My App", record: {} },
+      ])
     ).rejects.toThrow(/500/);
   });
 
@@ -238,7 +249,7 @@ describe("deleteRemoteRecords", () => {
     };
 
     const result = await deleteRemoteRecords(fakeApi, "unused", entity, [
-      { id: "login", label: "login" },
+      { id: "login", label: "login", record: {} },
     ]);
 
     expect(result).toEqual(["login"]);
@@ -248,7 +259,7 @@ describe("deleteRemoteRecords", () => {
   it("throws clearly for an entity with neither delete nor deleteByBlanking", async () => {
     await expect(
       deleteRemoteRecords(fakeApi, "unused", fakeUndeletableEntity, [
-        { id: "settings", label: "settings" },
+        { id: "settings", label: "settings", record: {} },
       ])
     ).rejects.toThrow(/no way to remove/);
   });
@@ -510,7 +521,7 @@ describe("flow-vault-connections delete guard", () => {
 
     await expect(
       deleteRemoteRecords(fakeApi, dir, fakeVaultConnectionEntity, [
-        { id: "con_123", label: "My Connection" },
+        { id: "con_123", label: "My Connection", record: {} },
       ])
     ).rejects.toThrow(/still referenced by 1 local flow.*My Flow/s);
   });
@@ -606,7 +617,7 @@ describe("flows delete guard", () => {
 
     await expect(
       deleteRemoteRecords(fakeApi, dir, fakeFlowEntity, [
-        { id: "fl_123", label: "My Flow" },
+        { id: "fl_123", label: "My Flow", record: {} },
       ])
     ).rejects.toThrow(/still referenced by 1 local form.*My Form/s);
   });
@@ -623,5 +634,326 @@ describe("flows delete guard", () => {
     await deleteSingleFile(fakeApi, dir, fakeEntity, "My App");
 
     await expect(access(join(dir, "clients", "My App.json"))).rejects.toThrow();
+  });
+});
+
+// Exercises assertNoEventStreamReferencesAction and deleteEventStreamDestinationAction against the
+// real "actions"/"event-streams" entity definitions (not local fakes, since both the codeField
+// write path for actions and the destination.configuration.action_id shape for event-streams are
+// entity-specific) - uses writeEntityRecord for actions (handles the code.js sidecar), plain JSON
+// for event-streams (a flat entity, no sidecar of its own).
+describe("event-streams delete guard and cascade", () => {
+  let dir: string;
+  const actionsEntity = findEntityDefinition("actions")!;
+
+  afterEach(async () => {
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  async function writeLocalAction(
+    tenantDir: string,
+    name: string,
+    record: Record<string, unknown>
+  ): Promise<void> {
+    await writeEntityRecord(
+      tenantDir,
+      actionsEntity,
+      { code: "// noop", ...record },
+      name
+    );
+  }
+
+  async function writeLocalEventStream(
+    tenantDir: string,
+    name: string,
+    record: Record<string, unknown>
+  ): Promise<void> {
+    await mkdir(join(tenantDir, "event-streams"), { recursive: true });
+    await writeFile(
+      join(tenantDir, "event-streams", `${name}.json`),
+      JSON.stringify(record)
+    );
+  }
+
+  function fakeTriggersAndActionsApi(bindings: Record<string, unknown>[] = []): {
+    api: Auth0ManagementApiClient;
+    updateBindings: ReturnType<typeof vi.fn>;
+    deleteAction: ReturnType<typeof vi.fn>;
+  } {
+    const updateBindings = vi.fn().mockResolvedValue([]);
+    const deleteAction = vi.fn().mockResolvedValue(undefined);
+    return {
+      api: {
+        triggers: {
+          // Only "event-stream" is ever targeted directly (unbindActionFromTrigger) or found
+          // here - unbindIfAction's own generic per-action scan (unbindActionFromTriggers) also
+          // runs afterward for every other trigger, but finds none to check against.
+          listTriggers: vi.fn().mockResolvedValue([]),
+          listBindings: vi.fn().mockResolvedValue(bindings),
+          updateBindings,
+        },
+        actions: { delete: deleteAction },
+      } as unknown as Auth0ManagementApiClient,
+      updateBindings,
+      deleteAction,
+    };
+  }
+
+  it("deleteSingleFile refuses to delete an action that's an event stream's destination", async () => {
+    dir = await mkdtemp(join(tmpdir(), "delete-test-"));
+    await writeLocalAction(dir, "My Action", {
+      id: "act_123",
+      name: "My Action",
+      supported_triggers: [{ id: "event-stream", version: "v1" }],
+    });
+    await writeLocalEventStream(dir, "My Stream", {
+      id: "est_1",
+      name: "My Stream",
+      destination: { type: "action", configuration: { action_id: "act_123" } },
+    });
+
+    await expect(
+      deleteSingleFile(fakeApi, dir, actionsEntity, "My Action")
+    ).rejects.toThrow(/destination for event stream "My Stream"/);
+  });
+
+  it("deleteSingleFile allows deleting an action no event stream references", async () => {
+    dir = await mkdtemp(join(tmpdir(), "delete-test-"));
+    await writeLocalAction(dir, "My Action", {
+      id: "act_123",
+      name: "My Action",
+      supported_triggers: [{ id: "post-login", version: "v3" }],
+    });
+    await writeLocalEventStream(dir, "My Stream", {
+      id: "est_1",
+      name: "My Stream",
+      destination: { type: "action", configuration: { action_id: "act_999" } },
+    });
+    const { api } = fakeTriggersAndActionsApi();
+
+    await deleteSingleFile(api, dir, actionsEntity, "My Action");
+
+    await expect(
+      access(join(dir, "actions", "My Action", "metadata.json"))
+    ).rejects.toThrow();
+  });
+
+  it("deleteRemoteRecords refuses an orphaned action an event stream still references", async () => {
+    dir = await mkdtemp(join(tmpdir(), "delete-test-"));
+    await writeLocalEventStream(dir, "My Stream", {
+      id: "est_1",
+      name: "My Stream",
+      destination: { type: "action", configuration: { action_id: "act_123" } },
+    });
+
+    await expect(
+      deleteRemoteRecords(fakeApi, dir, actionsEntity, [
+        {
+          id: "act_123",
+          label: "My Action",
+          record: { id: "act_123", name: "My Action" },
+        },
+      ])
+    ).rejects.toThrow(/destination for event stream "My Stream"/);
+  });
+
+  it("doesn't check event-streams at all for a different entity type", async () => {
+    dir = await mkdtemp(join(tmpdir(), "delete-test-"));
+    await writeLocalEventStream(dir, "My Stream", {
+      id: "est_1",
+      name: "My Stream",
+      destination: { type: "action", configuration: { action_id: "abc123" } },
+    });
+    await writeLocalFile(dir, "My App", { client_id: "abc123", name: "My App" });
+
+    await deleteSingleFile(fakeApi, dir, fakeEntity, "My App");
+
+    await expect(access(join(dir, "clients", "My App.json"))).rejects.toThrow();
+  });
+
+  it("deleteEventStreamDestinationAction is a no-op for a webhook/eventbridge destination", async () => {
+    dir = await mkdtemp(join(tmpdir(), "delete-test-"));
+    const eventStreamsEntity = findEntityDefinition("event-streams")!;
+
+    const result = await deleteEventStreamDestinationAction(
+      fakeApi,
+      dir,
+      eventStreamsEntity,
+      {
+        destination: {
+          type: "webhook",
+          configuration: { endpoint: "https://example.com" },
+        },
+      }
+    );
+
+    expect(result).toBeUndefined();
+  });
+
+  it("deleteEventStreamDestinationAction is a no-op for a different entity type", async () => {
+    dir = await mkdtemp(join(tmpdir(), "delete-test-"));
+
+    const result = await deleteEventStreamDestinationAction(fakeApi, dir, fakeEntity, {
+      destination: { type: "action", configuration: { action_id: "act_123" } },
+    });
+
+    expect(result).toBeUndefined();
+  });
+
+  it("unbinds from the event-stream trigger and deletes the local action file", async () => {
+    dir = await mkdtemp(join(tmpdir(), "delete-test-"));
+    await writeLocalAction(dir, "My Action", {
+      id: "act_123",
+      name: "My Action",
+      supported_triggers: [{ id: "event-stream", version: "v1" }],
+    });
+    const eventStreamsEntity = findEntityDefinition("event-streams")!;
+    const { api, updateBindings } = fakeTriggersAndActionsApi([
+      { id: "binding1", display_name: "My Action", action: { id: "act_123" } },
+    ]);
+
+    const deletedLabel = await deleteEventStreamDestinationAction(
+      api,
+      dir,
+      eventStreamsEntity,
+      {
+        destination: { type: "action", configuration: { action_id: "act_123" } },
+      }
+    );
+
+    expect(updateBindings).toHaveBeenCalledWith("event-stream", []);
+    expect(deletedLabel).toBe("My Action");
+    await expect(
+      access(join(dir, "actions", "My Action", "metadata.json"))
+    ).rejects.toThrow();
+  });
+
+  it("deletes the backing action live when it's since become orphaned (no local file)", async () => {
+    dir = await mkdtemp(join(tmpdir(), "delete-test-"));
+    const eventStreamsEntity = findEntityDefinition("event-streams")!;
+    const { api, updateBindings, deleteAction } = fakeTriggersAndActionsApi([
+      { id: "binding1", display_name: "Orphaned Action", action: { id: "act_123" } },
+    ]);
+
+    const deletedLabel = await deleteEventStreamDestinationAction(
+      api,
+      dir,
+      eventStreamsEntity,
+      {
+        destination: { type: "action", configuration: { action_id: "act_123" } },
+      }
+    );
+
+    expect(updateBindings).toHaveBeenCalledWith("event-stream", []);
+    expect(deleteAction).toHaveBeenCalledWith("act_123");
+    expect(deletedLabel).toBe("act_123");
+  });
+});
+
+// token-exchange-profiles has no entityRegistry.ts entity at all (generate-only - see
+// tokenExchangeProfiles.ts's own comment), so these write its local directory as plain JSON
+// directly, same as writeLocalEventStream above does for a flat entity. Unlike event-streams,
+// there's no delete-time cascade for this one (no entity to delete the profile through) - just the
+// same hard block, naming the profile and telling the user to clear the reference by hand.
+describe("token-exchange-profiles delete guard", () => {
+  let dir: string;
+  const actionsEntity = findEntityDefinition("actions")!;
+
+  afterEach(async () => {
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  async function writeLocalAction(
+    tenantDir: string,
+    name: string,
+    record: Record<string, unknown>
+  ): Promise<void> {
+    await writeEntityRecord(
+      tenantDir,
+      actionsEntity,
+      { code: "// noop", ...record },
+      name
+    );
+  }
+
+  async function writeLocalTokenExchangeProfile(
+    tenantDir: string,
+    name: string,
+    record: Record<string, unknown>
+  ): Promise<void> {
+    await mkdir(join(tenantDir, "token-exchange-profiles"), { recursive: true });
+    await writeFile(
+      join(tenantDir, "token-exchange-profiles", `${name}.json`),
+      JSON.stringify(record)
+    );
+  }
+
+  it("describeActionReference names the profile referencing an action by name", async () => {
+    dir = await mkdtemp(join(tmpdir(), "delete-test-"));
+    await writeLocalTokenExchangeProfile(dir, "My Profile", {
+      name: "My Profile",
+      subject_token_type: "urn:acme:legacy-system-token",
+      action: "My TX Action",
+    });
+
+    const reason = await describeActionReference(dir, {
+      id: "act_123",
+      name: "My TX Action",
+    });
+
+    expect(reason).toMatch(/token-exchange-profiles\/My Profile\.json/);
+  });
+
+  it("describeActionReference is undefined for an action no profile references", async () => {
+    dir = await mkdtemp(join(tmpdir(), "delete-test-"));
+    await writeLocalTokenExchangeProfile(dir, "My Profile", {
+      name: "My Profile",
+      subject_token_type: "urn:acme:legacy-system-token",
+      action: "Some Other Action",
+    });
+
+    const reason = await describeActionReference(dir, {
+      id: "act_123",
+      name: "My TX Action",
+    });
+
+    expect(reason).toBeUndefined();
+  });
+
+  it("deleteSingleFile refuses to delete an action a token exchange profile still references", async () => {
+    dir = await mkdtemp(join(tmpdir(), "delete-test-"));
+    await writeLocalAction(dir, "My TX Action", {
+      id: "act_123",
+      name: "My TX Action",
+      supported_triggers: [{ id: "custom-token-exchange", version: "v1" }],
+    });
+    await writeLocalTokenExchangeProfile(dir, "My Profile", {
+      name: "My Profile",
+      subject_token_type: "urn:acme:legacy-system-token",
+      action: "My TX Action",
+    });
+
+    await expect(
+      deleteSingleFile(fakeApi, dir, actionsEntity, "My TX Action")
+    ).rejects.toThrow(/token-exchange-profiles\/My Profile\.json/);
+  });
+
+  it("deleteRemoteRecords refuses an orphaned action a token exchange profile still references", async () => {
+    dir = await mkdtemp(join(tmpdir(), "delete-test-"));
+    await writeLocalTokenExchangeProfile(dir, "My Profile", {
+      name: "My Profile",
+      subject_token_type: "urn:acme:legacy-system-token",
+      action: "My TX Action",
+    });
+
+    await expect(
+      deleteRemoteRecords(fakeApi, dir, actionsEntity, [
+        {
+          id: "act_123",
+          label: "My TX Action",
+          record: { id: "act_123", name: "My TX Action" },
+        },
+      ])
+    ).rejects.toThrow(/token-exchange-profiles\/My Profile\.json/);
   });
 });

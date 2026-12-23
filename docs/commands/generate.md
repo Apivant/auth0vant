@@ -80,6 +80,14 @@ local record, pushable later via `push --import`. Confirming authenticates and i
 immediately. Only ever offers to import what this run just created - never sweeps in other,
 unrelated new local files.
 
+Importing an `actions` file this way always deploys it, then - for each of its `supported_triggers`
+it isn't already bound to - asks whether to bind it to that trigger now (writing the refreshed
+bindings into `tenants/<tenant>/triggers/<id>.json` too). `--import` answers both of these prompts
+automatically (always deploy, which already happens unconditionally, and always bind), so
+generating a new Action with `--import` is enough to have it running end to end in one command. See
+`push`'s own "Importing an Action" section for more detail - this is the same behavior, triggered
+from the other direction.
+
 ## Solutions
 
 A `Solution > ...` template can include a `solution.json` file listing the other top-level
