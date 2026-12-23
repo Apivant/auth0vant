@@ -1,6 +1,6 @@
 import { strict as assert } from "node:assert";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { printStepDone, type PromptSession } from "auth0vant/packages/core/src/index.js";
 import { bootstrapTenant } from "../../bootstrapTenant.js";
 import { findEntityDefinition } from "../../entityRegistry.js";
@@ -48,9 +48,10 @@ const EVENT_TYPES = [
   "organization.member.role.assigned",
   "organization.member.role.deleted",
   "organization.updated",
-  "role.created",
-  "role.deleted",
-  "role.updated",
+  // Not supported
+  // "role.created",
+  // "role.deleted",
+  // "role.updated",
   "user.created",
   "user.deleted",
   "user.role.assigned",
@@ -61,6 +62,13 @@ const EVENT_TYPES = [
 // Matches `actions.ts`'s own `BLANK_ACTION_TRIGGERS` entry for this trigger exactly - not
 // imported from there since that list isn't exported (only `writeAction` is).
 const EVENT_STREAM_TRIGGER = { id: "event-stream", version: "v1" } as const;
+
+// Matches flows.ts's/forms.ts's own deriveFlowName/deriveFormName - the part of a template
+// directory's own "Event Stream > <name>" name after the type prefix.
+export function deriveEventStreamName(templateDir: string): string {
+  const parts = basename(templateDir).split(" > ");
+  return parts.slice(1).join(" > ");
+}
 
 interface ImportedAction {
   name: string;
@@ -90,7 +98,7 @@ function readImportedActions(actionsDir: string): ImportedAction[] {
 }
 
 // Scaffolds a brand-new blank Action on the "event-stream" trigger (same trigger/version
-// `generate`'s own standalone "Action" type already offers - see actions.ts's own
+// `generate`'s own standalone "Actions" type already offers - see actions.ts's own
 // `BLANK_ACTION_TRIGGERS`), then imports (and deploys) it immediately rather than leaving it as a
 // local-only draft the way a standalone blank Action normally is left for the user to import
 // later: this action needs a real, live `action_id` right now, to put directly into the event
@@ -102,15 +110,16 @@ function readImportedActions(actionsDir: string): ImportedAction[] {
 // execute. No trigger-binding reconciliation needed afterward (reconcileActionTriggerBindings,
 // used by watch.ts/push for every other trigger) - "event-stream" is one of
 // reconcileTriggerBindings.ts's own EXCLUDED_TRIGGER_IDS, since this destination id *is* the whole
-// binding; the generic bindings endpoint never comes into it.
+// binding; the generic bindings endpoint never comes into it. `defaultName` is the caller's own
+// choice - selectDestinationAction below picks between the generic `[Event Stream] <name>` shape
+// (blank path) and a template's own suggested action name, when it has one.
 async function createAndImportDestinationAction(
   tenantsRoot: string,
   tenantName: string,
   tenantDir: string,
-  eventStreamName: string,
+  defaultName: string,
   prompts: PromptSession
 ): Promise<ImportedAction> {
-  const defaultName = `[Event Stream] ${eventStreamName}`;
   const nameInput = await prompts.text(`Action name (default: ${defaultName})`);
   const actionName = nameInput || defaultName;
   assert(actionName, "An action name is required.");
@@ -138,20 +147,35 @@ async function createAndImportDestinationAction(
 // Offers every already-imported local Action, plus the option to scaffold (and immediately
 // import/deploy) a brand-new one on the spot - skips straight to the latter when there isn't one
 // to choose from yet, rather than asking a question with only one real answer.
+// `suggestedActionName` comes from a template's own `destination.configuration.action_id` (a
+// friendly name, never a real id - see handleEventStream's own template branch below); a local
+// Action already imported under that exact name is used with no prompt at all (same "a same-named
+// entry overrides" precedent universalLoginTemplate.ts's own built-in/external merge already set),
+// and it's what a freshly scaffolded blank Action defaults its own name to instead of the generic
+// `[Event Stream] <name>` shape, when nothing already matches.
 async function selectDestinationAction(
   tenantsRoot: string,
   tenantName: string,
   tenantDir: string,
   eventStreamName: string,
-  prompts: PromptSession
+  prompts: PromptSession,
+  suggestedActionName?: string
 ): Promise<ImportedAction> {
   const actions = readImportedActions(join(tenantDir, "actions"));
+
+  const suggestedMatch = suggestedActionName
+    ? actions.find((action) => action.name === suggestedActionName)
+    : undefined;
+  if (suggestedMatch) return suggestedMatch;
+
+  const defaultNewActionName = suggestedActionName ?? `[Event Stream] ${eventStreamName}`;
+
   if (actions.length === 0) {
     return createAndImportDestinationAction(
       tenantsRoot,
       tenantName,
       tenantDir,
-      eventStreamName,
+      defaultNewActionName,
       prompts
     );
   }
@@ -172,64 +196,106 @@ async function selectDestinationAction(
     tenantsRoot,
     tenantName,
     tenantDir,
-    eventStreamName,
+    defaultNewActionName,
     prompts
   );
 }
 
-// No template concept for this entity (unlike Grant/API/Action/Action Module, which still prefer
-// a real external template when one's available) - an event stream is always built from these
-// prompts directly, and only ever as an `action` destination (confirmed with the user 2026-12-18 -
-// webhook/eventbridge destinations are still fully pullable/pushable, just not something this
-// blank scaffold builds interactively).
+// Blank path (no templateDir) builds the record from these prompts directly. A real external
+// `Event Stream > <name>` template (its own `event.json`, matching flow.json's/form.json's own
+// one-file-per-template convention) is instead taken close to verbatim - subscriptions and status
+// as-is, only `destination.configuration.action_id` ever gets substituted: an event stream's
+// `action` destination always needs a real, live `action_id` (confirmed with the user 2026-12-18 -
+// see entityRegistry.ts's own "event-streams" entry and event-streams/README.md's "Actions tie-in"
+// section), never a name resolved later at push time the way flows.ts's/forms.ts's own
+// connection_id/flow_id placeholders are - so a template's own action_id is only ever a friendly
+// suggested name (e.g. "User Created Event Stream Action"), passed through to
+// selectDestinationAction's own suggestedActionName. Either path is still only ever an `action`
+// destination - a template with any other destination type fails clearly instead of silently
+// dropping it (both `webhook`/`eventbridge` are still fully pullable/pushable, just not something
+// this flow builds interactively).
 export async function handleEventStream({
   tenantsRoot,
   tenantName,
   tenantDir,
+  templateDir,
   prompts,
 }: {
   tenantsRoot: string;
   tenantName: string;
   tenantDir: string;
+  templateDir: string | undefined;
   prompts: PromptSession;
 }): Promise<CreatedRecord[]> {
   const entity = findEntityDefinition("event-streams");
   if (!entity) throw new Error('"event-streams" isn\'t registered in entityRegistry.ts');
 
-  const name = await prompts.text("Event stream name");
+  const defaultName = templateDir ? deriveEventStreamName(templateDir) : undefined;
+  const nameInput = await prompts.text(
+    defaultName ? `Event stream name (default: ${defaultName})` : "Event stream name"
+  );
+  const name = nameInput || defaultName;
   assert(name, "A name is required.");
   assert(
     !existsSync(metadataFilePath(tenantDir, entity, name)),
     `File already exists: ${metadataFilePath(tenantDir, entity, name)}`
   );
 
-  const eventTypes = await selectMultiple(
-    prompts,
-    "Which event type(s) should this stream subscribe to?",
-    EVENT_TYPES.map((eventType) => ({ label: eventType, value: eventType })),
-    "Done choosing event types"
-  );
-  assert(eventTypes.length > 0, "At least one event type is required.");
+  let subscriptions: { event_type: string }[];
+  let status: string;
+  let suggestedActionName: string | undefined;
+
+  if (templateDir) {
+    const templatePath = join(templateDir, "event.json");
+    assert(existsSync(templatePath), `No event.json found in template: ${templateDir}`);
+    const template = JSON.parse(readFileSync(templatePath, "utf-8")) as Record<
+      string,
+      unknown
+    >;
+
+    const destination = template.destination as
+      { type?: string; configuration?: { action_id?: string } } | undefined;
+    assert(
+      destination?.type === "action",
+      `"${basename(templateDir)}" has a "${String(destination?.type)}" destination - generate ` +
+        'only supports an "action" destination template.'
+    );
+
+    subscriptions = template.subscriptions as { event_type: string }[];
+    status = typeof template.status === "string" ? template.status : "enabled";
+    suggestedActionName = destination.configuration?.action_id;
+  } else {
+    const eventTypes = await selectMultiple(
+      prompts,
+      "Which event type(s) should this stream subscribe to?",
+      EVENT_TYPES.map((eventType) => ({ label: eventType, value: eventType })),
+      "Done choosing event types"
+    );
+    assert(eventTypes.length > 0, "At least one event type is required.");
+    subscriptions = eventTypes.map((event_type) => ({ event_type }));
+
+    const enabled = await prompts.confirm("Enable this event stream immediately?");
+    status = enabled ? "enabled" : "disabled";
+  }
 
   const selectedAction = await selectDestinationAction(
     tenantsRoot,
     tenantName,
     tenantDir,
     name,
-    prompts
+    prompts,
+    suggestedActionName
   );
-
-  const enabled = await prompts.confirm("Enable this event stream immediately?");
 
   const record = {
     name,
-    subscriptions: eventTypes.map((event_type) => ({ event_type })),
+    subscriptions,
     // Always an `action` destination - see this function's own doc comment above.
     destination: {
       type: "action",
       configuration: { action_id: selectedAction.id },
     },
-    status: enabled ? "enabled" : "disabled",
+    status,
   };
 
   const filePath = await writeEntityRecord(tenantDir, entity, record, name);

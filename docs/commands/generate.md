@@ -13,8 +13,8 @@ demo generate [options]
 | Flag              | Description                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `--tenant <name>` | Tenant directory name (skips interactive selection).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
-| `--dir <path>`    | Directory to read templates from. Templates live in a separate, privately-cloned repo (`auth0-templates`); without this flag, that repo is assumed to be checked out as a sibling of the current project directory. Not required for `Prompts - Partials`/`Universal Login Template`/`Custom Domains (Auth0-managed)`/`Error Page`/`Email Templates`/`Email Provider`/`Phone Templates`/`Phone Provider`/`Vault Connections`, which work with no templates directory at all, and only optional for `APIs`/`Client Grants`/`Action Modules`/`Actions`, which offer a template-free "Blank" option alongside any real templates found. |
-| `--blank`         | For `APIs`/`Client Grants`/`Action Modules`/`Actions`, skip the template-vs-blank picker entirely and go straight to the blank, no-template path. No effect on any other type.                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `--dir <path>`    | Directory to read templates from. Templates live in a separate, privately-cloned repo (`auth0-templates`); without this flag, that repo is assumed to be checked out as a sibling of the current project directory. Not required for `Prompts - Partials`/`Universal Login Template`/`Custom Domains (Auth0-managed)`/`Error Page`/`Email Templates`/`Email Provider`/`Phone Templates`/`Phone Provider`/`Vault Connections`, which work with no templates directory at all, and only optional for `APIs`/`Client Grants`/`Action Modules`/`Actions`/`Event Streams (Action)`, which offer a template-free "Blank" option alongside any real templates found. |
+| `--blank`         | For `APIs`/`Client Grants`/`Action Modules`/`Actions`/`Event Streams (Action)`, skip the template-vs-blank picker entirely and go straight to the blank, no-template path. No effect on any other type.                                                                                                                                                                                                                                                                                                                                                                                                            |
 | `--import`        | Skip the "import this now?" prompt below and import everything this run created automatically - for scripted/non-interactive use. Declines any secret-placeholder-scaffold prompt automatically too, since there's no way to supply an env var name non-interactively.                                                                                                                                                                                                                                                                                                                         |
 | `--skip-import`   | The opposite of `--import` - never offers to import what this run creates. Pass either this or `--import`, not both.                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 
@@ -22,18 +22,19 @@ Prompts for an entity type, then a template of that type, then whatever that tem
 
 ## Entity types you can generate
 
-`APIs`, `Client Grants`, `Action Modules`, `Actions`, `Applications`, `Flows`, `Forms`,
-`Log Stream`, `Solution`, `Token Exchange`, `Prompts - Partials`, `Prompts - Text`,
-`Universal Login Template`, `Custom Domains (Auth0-managed)`, `Error Page`, `Email Templates`,
-`Email Provider`, `Phone Templates`, `Phone Provider`, and `Vault Connections`.
+`APIs`, `Client Grants`, `Action Modules`, `Actions`, `Event Streams (Action)`, `Applications`,
+`Flows`, `Forms`, `Log Stream`, `Solution`, `Token Exchange`, `Prompts - Partials`,
+`Prompts - Text`, `Universal Login Template`, `Custom Domains (Auth0-managed)`, `Error Page`,
+`Email Templates`, `Email Provider`, `Phone Templates`, `Phone Provider`, and `Vault Connections`.
 
 `Prompts - Partials`, `Prompts - Text`, `Universal Login Template`,
 `Custom Domains (Auth0-managed)`, `Error Page`, `Email Templates`, `Email Provider`,
 `Phone Templates`, `Phone Provider`, and `Vault Connections` have built-in defaults and work
 without any templates directory at all.
 
-`APIs`, `Client Grants`, `Action Modules`, and `Actions` each offer a "Blank" choice alongside any
-real templates found for that type (or skip straight to blank when none exist):
+`APIs`, `Client Grants`, `Action Modules`, `Actions`, and `Event Streams (Action)` each offer a
+"Blank" choice alongside any real templates found for that type (or skip straight to blank when
+none exist):
 
 - **API blank** - prompts for name and identifier, no default.
 - **Client Grants blank** - prompts for the target API (a local file by name, or a free-text
@@ -43,6 +44,16 @@ real templates found for that type (or skip straight to blank when none exist):
   trigger (including a "Blank" choice). Choosing blank asks for the name next (suggesting a
   default name built from the trigger, e.g. `[Post Login] [00] Testing`), and writes a no-op
   `code.js` stub with the trigger's real handler function name.
+- **Event Streams (Action) blank** - prompts for a name, one or more event types, which local
+  Action to send events to (or scaffolds and imports a new blank one on the spot), and whether to
+  enable the stream immediately. Only ever builds an `action` destination, whether blank or
+  templated - `webhook`/`eventbridge` are still fully pullable/pushable, just not something this
+  flow builds interactively. A real `Event Stream > <name>` template (its own `event.json`) is
+  taken close to verbatim - only its `destination.configuration.action_id` (a suggested Action
+  name, never a real id) ever gets resolved: a local Action already imported under that exact name
+  is used with no prompt at all; otherwise it falls back to the same "which Action" picker the
+  blank path uses, defaulting a freshly-generated Action's own name to the suggestion instead of
+  the generic `[Event Stream] <name>` shape.
 
 `Applications` is deliberately excluded from the blank path - a blank client needs app-type-specific
 fields too complex to scaffold generically.

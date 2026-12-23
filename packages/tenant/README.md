@@ -637,9 +637,9 @@ currently is" rule as `Flows`' own resolution - `null`, a flow's name, or a real
 are all treated identically. A template needing a flow with none generated locally yet fails
 clearly, telling you to generate or pull one first.
 
-`APIs`/`Client Grants`/`Action Modules`/`Actions` each offer a "Blank" choice alongside any real
-templates found for that type - see `docs/commands/generate.md` for what each one prompts for, and
-why `Applications` is excluded. `Actions` always asks for the trigger first, which then narrows the Actions
+`APIs`/`Client Grants`/`Action Modules`/`Actions`/`Event Streams (Action)` each offer a "Blank"
+choice alongside any real templates found for that type - see `docs/commands/generate.md` for what
+each one prompts for, and why `Applications` is excluded. `Actions` always asks for the trigger first, which then narrows the Actions
 offered to just that trigger (including "Blank"). The trigger list itself
 (`BLANK_ACTION_TRIGGERS` in `generate/entity-handlers/actions.ts`) extends the id/version table
 documented under the Action smoke-test section above with 4 more triggers
@@ -654,6 +654,41 @@ Entering a name that already has an `actions/<name>` directory locally re-prompt
 different one, rather than failing after the trigger/template/modules questions that came before it.
 The blank action's no-op `code.js` stub's handler function name (`onExecute<PascalCase(id)>`) was
 confirmed against every real template in `auth0-templates` that has one, not assumed.
+
+`Event Streams (Action)` only ever scaffolds an `action` destination, blank or templated alike, not
+`webhook`/`eventbridge` (called out directly in its own picker label - both are still fully
+pullable/pushable, just not something this flow builds interactively). The blank path prompts for a
+name, one or more event types (a hardcoded list mirroring the live OpenAPI reference's own
+`EventStreamSubscribeEventsEventTypeEnum` - see `generate/entity-handlers/eventStreams.ts`'s own
+comment on why this one has no committed-reference cross-check test, unlike most hardcoded enum
+lists in this project), and whether to enable it immediately. A real `Event Stream > <name>`
+template (its own `event.json`, matching `flow.json`'s/`form.json`'s own one-file-per-template
+convention) is instead taken close to verbatim - subscriptions and status as-is, only
+`destination.configuration.action_id` ever resolved, since a template's own value there is only
+ever a friendly suggested name (e.g. `"User Created Event Stream Action"`), never a real id (see
+below for why one's always needed immediately). A template with any destination type other than
+`action` fails clearly instead of silently dropping it.
+
+Either way, resolving the destination Action looks for one already-imported local Action (only
+ones with a real `id` on disk already - an `action_id` reference needs one to exist) whose name
+exactly matches the template's own suggestion, using it with no prompt at all when one does (same
+"a same-named entry overrides" precedent `Universal Login Template`'s own built-in/external merge
+already set). Otherwise it's the usual choice: pick any other already-imported local Action, or
+"Generate a new blank Action" right then and there, on the `event-stream` trigger (the same
+trigger/version `generate`'s own standalone `Actions` type already offers) - defaulting its name to
+the template's own suggestion when there is one, or the generic `[Event Stream] <name>` shape
+otherwise. Picking "Generate a new blank Action" is the one place this handler breaks from
+`generate`'s otherwise file-only norm (see `offerToImportCreated.ts`'s own comment on that norm) -
+it imports the new Action immediately, right there in the same flow, rather than leaving it as a
+local-only draft the way a standalone blank Action normally is (it still deploys on import either
+way now - see the "actions" entity's own `publishAfterWrite` - but every other Action import still
+goes through generate's usual "Import this now?" confirm first; this one can't wait for that, since
+there's no placeholder an `action` destination could reference instead of a real, live id).
+`all_changes_deployed: true` (passed through `writeAction`'s own optional flag) is what also marks
+it live/bound-ready the moment it's written, before import even runs. No trigger-binding
+reconciliation needed afterward - `event-stream` is one of `reconcileTriggerBindings.ts`'s own
+`EXCLUDED_TRIGGER_IDS`, since this destination id _is_ the whole binding; the generic bindings
+endpoint never comes into it.
 
 `Prompts - Partials` (for `prompts-partials`, see `pull`'s own section above) is the one entity
 type with built-in defaults - prompts for a screen, then for an insertion point, and writes an
@@ -813,31 +848,6 @@ at all - a real, valid "uninitialized" create variant for all 20 (confirmed agai
 types) - since finishing one of those needs a real OAuth/API-key handshake only Auth0's own
 dashboard can walk a user through. No live-tenant check first (unlike `Phone Provider`/`Email
 Provider`) - Auth0 allows any number of vault connections per tenant.
-
-`Event Streams (Action)` (for `event-streams`) is the eleventh built-in type - no template concept
-at all (unlike `Client Grants`/`APIs`/`Actions`/`Action Modules`, which still prefer a real external template
-when one's available), and only ever scaffolds an `action` destination, not `webhook`/`eventbridge`
-(called out directly in its own picker label - both are still fully pullable/pushable, just not
-something this blank scaffold builds interactively). Prompts for a name, one or more event types (a
-hardcoded list mirroring the live OpenAPI reference's own `EventStreamSubscribeEventsEventTypeEnum`
-
-- see `generate/entity-handlers/eventStreams.ts`'s own comment on why this one has no committed-
-  reference cross-check test, unlike most hardcoded enum lists in this project), then which Action to
-  send events to - either an already-imported local one (only ones with a real `id` on disk already -
-  an `action_id` reference needs one to exist), or "Generate a new blank Action" right then and
-  there, on the `event-stream` trigger (the same trigger/version `generate`'s own standalone `Action`
-  type already offers). Picking the latter is the one place this handler breaks from `generate`'s
-  otherwise file-only norm (see `offerToImportCreated.ts`'s own comment on that norm) - it imports
-  the new Action immediately, right there in the same flow, rather than leaving it as a local-only
-  draft the way a standalone blank Action normally is (it still deploys on import either way now -
-  see the "actions" entity's own `publishAfterWrite` - but every other Action import still goes
-  through generate's usual "Import this now?" confirm first; this one can't wait for that, since
-  there's no placeholder an `action` destination could reference instead of a real, live id).
-  `all_changes_deployed: true` (passed through `writeAction`'s own optional flag) is what also
-  marks it live/bound-ready the moment it's written, before import even runs. No trigger-binding
-  reconciliation needed afterward - `event-stream` is one of `reconcileTriggerBindings.ts`'s own
-  `EXCLUDED_TRIGGER_IDS`, since this
-  destination id _is_ the whole binding; the generic bindings endpoint never comes into it.
 
 See `docs/commands/generate.md` for the `Solution > ...` template's `solution.json` format
 (ordering, optional entries, the no-`solution.json` subdirectory fallback).

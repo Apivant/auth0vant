@@ -57,10 +57,6 @@ const BUILT_IN_TYPES = [
   "Phone Template",
   "Phone Provider",
   "Vault Connection",
-  // "(Action)" called out directly in the picker - this blank scaffold only ever builds an
-  // `action` destination, not `webhook`/`eventbridge` (both still fully pullable/pushable, just
-  // not something this flow builds interactively - see eventStreams.ts's own comment).
-  "Event Stream (Action)",
 ];
 
 // Entity types that have a real, commonly-used "blank, no template" path (unlike BUILT_IN_TYPES,
@@ -69,8 +65,11 @@ const BUILT_IN_TYPES = [
 // getTemplateTypes(templateNames) happens to find a matching template directory. "Client" is
 // deliberately excluded - a blank client needs app-type-specific fields and this project's own
 // callback/logout/origin URL wiring (applyAppUrlsToClient), too complex to scaffold generically
-// (confirmed with the user, 2026-12-14).
-const BLANK_CAPABLE_TYPES = ["API", "Grant", "Action Module", "Action"];
+// (confirmed with the user, 2026-12-14). "Event Stream" only ever builds an `action` destination
+// either way, blank or templated - called out via its own displayed "(Action)" qualifier (both
+// `webhook`/`eventbridge` are still fully pullable/pushable, just not something this flow builds
+// interactively - see eventStreams.ts's own comment).
+const BLANK_CAPABLE_TYPES = ["API", "Grant", "Action Module", "Action", "Event Stream"];
 
 // This picker's own entity-type vocabulary is independent of entityRegistry.ts's own displayName
 // (it lists scaffold-able "types", not pullable entities - "Solution"/"Token Exchange"/"Log
@@ -94,7 +93,7 @@ const TYPE_DISPLAY_LABELS: Record<string, string> = {
   "Email Template": "Email Templates",
   "Phone Template": "Phone Templates",
   "Vault Connection": "Vault Connections",
-  "Event Stream (Action)": "Event Streams (Action)",
+  "Event Stream": "Event Streams (Action)",
   "API": "APIs",
   "Grant": "Client Grants",
   "Action Module": "Action Modules",
@@ -229,8 +228,21 @@ export async function runGenerate(
     created = await handlePhoneProvider({ tenantsRoot, tenantName, tenantDir, prompts });
   } else if (type === "Vault Connection") {
     created = await handleFlowVaultConnection({ tenantDir, tenantName, prompts });
-  } else if (type === "Event Stream (Action)") {
-    created = await handleEventStream({ tenantsRoot, tenantName, tenantDir, prompts });
+  } else if (type === "Event Stream") {
+    const templateDir = await selectTemplateOrBlank(
+      prompts,
+      templatesDir,
+      templateNames,
+      type,
+      options.blank
+    );
+    created = await handleEventStream({
+      tenantsRoot,
+      tenantName,
+      tenantDir,
+      templateDir,
+      prompts,
+    });
   } else if (type === "API") {
     const templateDir = await selectTemplateOrBlank(
       prompts,
