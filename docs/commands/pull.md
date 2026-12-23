@@ -48,6 +48,7 @@ alphabetically by label - the table below gives both:
 | MFA/Guardian             | `mfa`               |
 | Phone Provider           | `phone-provider`    |
 | Phone Templates          | `phone-templates`   |
+| Risk Assessments         | `risk-assessments`  |
 | Tenant Settings          | `settings`          |
 | Universal Login Template | `branding-ulp`      |
 

@@ -43,6 +43,8 @@ import { createAttackProtectionBruteForceProtectionNamespace } from "./attack-pr
 import { createAttackProtectionCaptchaNamespace } from "./attack-protection-captcha/index.js";
 import { createAttackProtectionPhoneProviderProtectionNamespace } from "./attack-protection-phone-provider-protection/index.js";
 import { createAttackProtectionSuspiciousIpThrottlingNamespace } from "./attack-protection-suspicious-ip-throttling/index.js";
+import { createRiskAssessmentsSettingsNamespace } from "./risk-assessments-settings/index.js";
+import { createRiskAssessmentsSettingsNewDeviceNamespace } from "./risk-assessments-settings-new-device/index.js";
 
 export { ManagementApiError } from "./api-client.js";
 export type {
@@ -106,5 +108,10 @@ export function createManagementApiClient(options: ManagementApiClientOptions) {
       createAttackProtectionPhoneProviderProtectionNamespace(core, options.scopes),
     attackProtectionSuspiciousIpThrottling:
       createAttackProtectionSuspiciousIpThrottlingNamespace(core, options.scopes),
+    riskAssessmentsSettings: createRiskAssessmentsSettingsNamespace(core, options.scopes),
+    riskAssessmentsSettingsNewDevice: createRiskAssessmentsSettingsNewDeviceNamespace(
+      core,
+      options.scopes
+    ),
   };
 }

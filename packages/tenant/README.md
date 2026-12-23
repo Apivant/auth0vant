@@ -324,6 +324,17 @@ over that same key in the response before it's written locally (sent wins), the 
 `mergeCaptchaSecrets`. No `generate` support - same reasoning as `settings` (project 008): each
 sub-resource always exists exactly once on a real tenant, nothing to scaffold from a template.
 
+`risk-assessments` covers two independent `GET`/`PATCH` endpoints (the top-level risk-assessment
+toggle at `/risk-assessments/settings`, and `/risk-assessments/settings/new-device`'s own "remember
+this device for N days" setting) - same shape as `attack-protection` just above, same scope family
+even (`read:attack_protection`/`update:attack_protection`), just two sub-resources instead of six,
+so `riskAssessmentsEntity.ts` mirrors `attackProtectionEntity.ts` directly: synthetic `id`s
+(`settings`, `new-device` - no need to spell out the `settings` segment both share), a 404/403
+during a bulk pull skipped as "not available on this tenant's plan" rather than failing it (risk
+assessment is a newer feature, plausibly gated the same way). No write-only secrets here, so no
+merge step like `captcha`'s. No `generate`/`validate` support yet either, same reasoning as
+`attack-protection`'s own paragraph above.
+
 `branding` covers two independent Management API resources that both affect the login page's
 appearance but share no data: `GET`/`PATCH /branding` (branding settings - `colors`, `favicon_url`,
 `logo_url`, `font`, the Classic Universal Login experience) and the branding theme (`GET

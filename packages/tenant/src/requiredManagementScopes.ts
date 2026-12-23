@@ -171,6 +171,11 @@ export const ENTITY_SCOPE_FAMILIES: Record<string, ScopeFamily[]> = {
   "attack-protection": [
     { read: "read:attack_protection", update: "update:attack_protection" },
   ],
+  // Same scope family as "attack-protection" just above - both of this entity's sub-resources
+  // share it too (see riskAssessmentsEntity.ts's own fetchRiskAssessmentsRecord).
+  "risk-assessments": [
+    { read: "read:attack_protection", update: "update:attack_protection" },
+  ],
   "prompts-partials": [{ read: "read:prompts", update: "update:prompts" }],
   "prompts-text": [{ read: "read:prompts", update: "update:prompts" }],
   "flow-vault-connections": [

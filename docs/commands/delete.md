@@ -79,6 +79,7 @@ error naming it as a built-in API.
 - `prompts-partials`/`email-templates` have no delete endpoint - "removing" a prompt's partials or
   an email template is pushing blank content instead, so `--file`/`--entity`/`--all` still work
   for them, just via a push rather than a real delete call.
-- `mfa`, `branding`, and `attack-protection` have neither a real delete nor a blank-push fallback -
-  there's genuinely nothing this command can do to one of their sub-resources remotely. All three
-  are excluded from `--entity`/`--all`, and `--file` falls back to removing only the local file.
+- `mfa`, `branding`, `attack-protection`, and `risk-assessments` have neither a real delete nor a
+  blank-push fallback - there's genuinely nothing this command can do to one of their sub-resources
+  remotely. All four are excluded from `--entity`/`--all`, and `--file` falls back to removing only
+  the local file.

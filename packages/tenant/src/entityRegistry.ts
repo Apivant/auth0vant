@@ -70,6 +70,11 @@ import {
   updateAttackProtectionRecord,
 } from "./attackProtectionEntity.js";
 import {
+  getRiskAssessmentsRecord,
+  listRiskAssessmentsRecords,
+  updateRiskAssessmentsRecord,
+} from "./riskAssessmentsEntity.js";
+import {
   getBrandingRecord,
   listBrandingRecords,
   updateBrandingRecord,
@@ -718,6 +723,17 @@ export const ENTITY_REGISTRY: EntityDefinition[] = [
     list: (api) => listAttackProtectionRecords(api),
     get: (api, id) => getAttackProtectionRecord(api, id),
     update: (api, id, body) => updateAttackProtectionRecord(api, id, body),
+    identifierField: "id",
+    fileName: (record) => String(record.id),
+  },
+  {
+    name: "risk-assessments",
+    displayName: "Risk Assessments",
+    // Two independent GET/PATCH sub-resources with no id of their own - same pattern as
+    // "attack-protection" just above, and the same scope family (see riskAssessmentsEntity.ts).
+    list: (api) => listRiskAssessmentsRecords(api),
+    get: (api, id) => getRiskAssessmentsRecord(api, id),
+    update: (api, id, body) => updateRiskAssessmentsRecord(api, id, body),
     identifierField: "id",
     fileName: (record) => String(record.id),
   },
