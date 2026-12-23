@@ -222,6 +222,37 @@ describe("createManagementApiClient", () => {
       expect(mockFetch).toHaveBeenCalledTimes(2);
     });
 
+    // Regression test for a real tenant (2026-12-22): a bucket this small (limit 2) means the
+    // 20%-of-limit ratio alone never crosses the threshold until remaining is already 0, one
+    // request too late - the absolute floor in isApproachingLimit (retry.ts) is what makes a
+    // second sequential request to a tiny bucket pause instead of firing straight into a 429.
+    it("pauses before a second sequential request against a very small bucket", async () => {
+      mockFetch
+        .mockResolvedValueOnce(
+          makeResponse(undefined, 204, {
+            "x-ratelimit-limit": "2",
+            "x-ratelimit-remaining": "1",
+            "x-ratelimit-reset": "5",
+          })
+        )
+        .mockResolvedValueOnce(makeResponse(undefined, 204));
+
+      const api = createManagementApiClient({
+        domain: "my-tenant.us.auth0.com",
+        token: "fake-token",
+      });
+
+      await api.clients.delete("abc123");
+
+      const secondCall = api.clients.delete("def456");
+      await vi.advanceTimersByTimeAsync(4999);
+      expect(mockFetch).toHaveBeenCalledTimes(1); // second request paused, not fired blind
+
+      await vi.advanceTimersByTimeAsync(1);
+      await expect(secondCall).resolves.toBeUndefined();
+      expect(mockFetch).toHaveBeenCalledTimes(2);
+    });
+
     // The actual bug this is a regression test for: a caller (e.g. pullEntity.ts's
     // mapWithConcurrency pool) can fire several requests before any of them gets a response back -
     // a check that only runs after a response arrives can't stop requests already in flight.

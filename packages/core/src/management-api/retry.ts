@@ -20,6 +20,13 @@ export interface RateLimitInfo {
 }
 
 export const SLOW_DOWN_REMAINING_RATIO = 0.2;
+// A percentage alone breaks down for a small bucket - 20% of a limit of 2 rounds to 0, so the
+// ratio check alone would never fire until remaining is already 0 (one request too late:
+// confirmed against a real tenant 2026-12-22, `/prompts/{prompt}/partials` 429ing on the very
+// next sequential request with no warning beforehand, after a bucket this size). This absolute
+// floor - "1 or fewer left is always worth pausing for, regardless of the bucket's total size" -
+// catches that case without needing to know how small a given endpoint's bucket actually is.
+export const SLOW_DOWN_REMAINING_FLOOR = 1;
 export const DEFAULT_MAX_RETRIES = 3;
 
 function parseNonNegativeInt(value: string | null): number | undefined {
@@ -47,6 +54,7 @@ export function millisecondsUntilReset(info: RateLimitInfo, nowMs = Date.now()):
 
 export function isApproachingLimit(info: RateLimitInfo): boolean {
   if (info.limit <= 0) return false; // nothing to compare remaining against
+  if (info.remaining <= SLOW_DOWN_REMAINING_FLOOR) return true;
   return info.remaining / info.limit <= SLOW_DOWN_REMAINING_RATIO;
 }
 

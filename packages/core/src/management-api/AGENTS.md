@@ -199,7 +199,7 @@ and `agents/plans/013 Add prompts custom text.md` for why this was added (a stal
 shipped before this check existed). This is also enforced as a path-scoped rule - see
 `.claude/rules/openapi-entity-sync.md`.
 
-## Rate limit handling (built 2026-12-06, made header-driven 2026-12-22)
+## Rate limit handling (built 2026-12-06, made header-driven and concurrency-aware 2026-12-22)
 
 `retry.ts` is written to be read on its own as a reference for how to handle Auth0 Management API
 rate limiting - following Auth0's own published guidance
@@ -207,22 +207,23 @@ rate limiting - following Auth0's own published guidance
 rather than a blind retry curve. Every response carries `X-RateLimit-Limit`/`-Remaining`/`-Reset`
 headers; `api-client.ts`'s `request()` uses them two ways:
 
-- **Proactively**: `reserveBucketSlot()` (closure state inside `createManagementApiClient`, not
-  inside `retryOn429` - it has to gate requests that aren't retries at all) runs *before* every
-  dispatch, using `lastKnownRateLimit` from the most recent non-429 response. Once estimated
-  remaining drops to `SLOW_DOWN_REMAINING_RATIO` (20%) of limit - the same 80%-consumed threshold
-  at which Auth0's own systems log an `api_limit_warning` - it pauses until the bucket resets
-  before letting the request go out, logging why, instead of letting it go out and 429 anyway.
-  Checking *before* dispatch (not after a response comes back, which an earlier version of this
-  did) matters because several entities fire concurrent requests (see "No concurrency-pool" below
-  - this was already wrong when first written); a post-response check can't stop requests that
-  were already in flight before any of them saw the bucket was low. `reserveBucketSlot` is written
-  to run synchronously up to its first `await`, so a burst of concurrent calls (mapWithConcurrency,
-  `concurrency.ts`) each reserve a slot off the previous call's already-decremented estimate rather
-  than all reading the same stale `remaining` value and firing past the bucket's real capacity
-  together - see `index.test.ts`'s "gates a concurrent burst" test, a regression test for exactly
-  this (prompts-partials' own concurrent partial-fetch calls kept 429ing in a real run even after
-  the first, non-concurrency-aware version of this shipped).
+- **Proactively**: `reserveBucketSlot()` (closure state inside `createManagementApiClient`, called
+  once per logical `request()` call - _not_ from inside `retryOn429`'s retry loop, see below) runs
+  _before_ dispatch, using `lastKnownRateLimit` from the most recent response, **429s included** -
+  a 429 is often the only signal this process ever gets that a bucket is empty (a whole concurrent
+  batch rate-limited together before any of them saw a healthy response), so excluding it would
+  mean every later request keeps firing blind into more 429s instead of learning from the one that
+  already happened. Once estimated remaining drops to `SLOW_DOWN_REMAINING_RATIO` (20%) of limit -
+  the same 80%-consumed threshold at which Auth0's own systems log an `api_limit_warning` - it
+  pauses until the bucket resets before letting the request go out, logging why, instead of
+  letting it go out and 429 anyway. `reserveBucketSlot` runs synchronously up to its first `await`,
+  so a burst of concurrent calls (mapWithConcurrency, `concurrency.ts`) each reserve a slot off the
+  previous call's already-decremented estimate rather than all reading the same stale `remaining`
+  value - see `index.test.ts`'s "gates a concurrent burst" and "learns the bucket is empty from a
+  429" tests. Called once per logical request rather than on every retry attempt, since a retry
+  already gets its own precise reset-based wait from `retryOn429` using the 429's own headers -
+  re-running the proactive check there would just re-evaluate the same data immediately after that
+  wait, always landing on "reset time already passed" for no benefit.
 - **Reactively**: `retryOn429` (still the retry loop, up to `maxRetries` - default 3, overridable
   via `ManagementApiClientOptions`) waits exactly until `X-RateLimit-Reset` when the 429 carries
   rate-limit headers (attached to `ManagementApiError.rateLimit`), instead of guessing. This is the
@@ -233,10 +234,38 @@ headers; `api-client.ts`'s `request()` uses them two ways:
   only if a 429 somehow arrives without parsable headers - Auth0 always sends them per its own
   docs, so this is a defensive last resort, not the primary strategy anymore.
 
-No separate concurrency-pool/frequency-cap was added beyond this (deploy-cli's own `client.ts`
-throttle, separate from the SDK's retry) - `mapWithConcurrency` (`concurrency.ts`, default limit 5)
-already caps how many requests a single entity's own loop fires at once, and `reserveBucketSlot`
-above makes that bounded concurrency rate-limit-aware; nothing bigger has been needed so far.
+**Neither of the above can protect a batch's very first wave of concurrent dispatch** - if `limit`
+workers all call `fn()` in the same synchronous burst (`mapWithConcurrency`, `concurrency.ts`),
+none of them has a response back yet, so there's nothing for `reserveBucketSlot` to judge against.
+Confirmed against a real tenant (2026-12-17, revisited 2026-12-22) that prompts-partials' own
+`listPromptPartialsRecords` kept 429ing as a group despite every fix above - and confirmed, the
+same day, that compensating for this generically isn't worth it. Two different fixes were tried
+here and reverted:
+
+- Always running `mapWithConcurrency`'s first item alone, awaited, before starting any other
+  worker - every item after the first then had at least one real response to judge against. Worked,
+  but cost one extra sequential round trip on _every_ entity's `mapWithConcurrency` call, not just
+  the one that actually needed it.
+- A proactive client-side pacer (`tokenBucketLimiter.ts`, since removed) built specifically for
+  `/prompts/{prompt}/partials`'s own documented policy (confirmed against Auth0's own docs,
+  2026-12-22: "burst limit 5, sustained limit 5/minute") - a `TokenBucketLimiter` modeled on a true
+  token bucket (to match Auth0's `X-RateLimit-Reset` wording - "additional requests" arriving
+  incrementally, not the whole bucket resetting at once) that made every `pull` of this entity pace
+  itself to the documented worst case. This genuinely eliminated 429s for this endpoint, but always
+  paid the full ~60s worst-case wait - even on the common case where nothing had hit this endpoint
+  recently and all 10 requests would have sailed through in under a second. Explicitly rejected in
+  favor of speed: take the fast path, and let `retryOn429`'s reactive, header-driven recovery (which
+  waits the _correct_, response-driven amount, not the documented worst case) handle the rare run
+  where this endpoint's bucket actually is low. See `promptPartialsEntity.ts`'s own comment on
+  `listPromptPartialsRecords` for this history, in case it's ever reconsidered.
+
+No bigger adaptive-concurrency or per-endpoint-group bucket tracking has been added beyond what's
+described above (Auth0 may rate-limit different endpoint groups separately, which a single
+`lastKnownRateLimit` per client doesn't account for) - `SLOW_DOWN_REMAINING_FLOOR` (an absolute
+floor alongside `isApproachingLimit`'s ratio, added because 20% of a small limit like 2 rounds to 0
+and would never fire) is the one piece of that investigation that's still active, independent of
+the prompts-partials-specific work above.
+
 Lives inside `request()` itself (not a separate composable wrapper like `paginateAll`) - unlike
 pagination, a 429 can hit any call (get/list/create/update/delete alike), so baking it into the one
 shared executor means every existing and future call site gets it for free, with nothing to

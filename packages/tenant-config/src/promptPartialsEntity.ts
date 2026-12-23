@@ -59,6 +59,15 @@ function isUnconfiguredPartialsRecord(record: Record<string, unknown>): boolean 
 // confirmed against a real tenant (2026-12-17) that firing all 10 simultaneously can exhaust
 // every one's own retry budget together under sustained rate limiting (see concurrency.ts's own
 // comment on why an unbounded burst is worse than it sounds).
+//
+// This endpoint's own documented policy is tight ("burst limit 5, sustained limit 5/minute",
+// confirmed 2026-12-22) - a proactive client-side pacer was tried here and reverted: it guarantees
+// no 429 but always costs the full ~60s worst case, even on the common case where the bucket
+// isn't already near-exhausted (nothing hit this endpoint recently) and all 10 would have sailed
+// through in well under a second. Deliberately choosing the fast path plus retry.ts's own
+// reactive, header-driven 429 recovery over always-pace-for-the-worst-case - an occasional real
+// 429 here waits the correct amount (retryOn429, using that response's own X-RateLimit-Reset)
+// rather than every run paying the documented worst case up front.
 export async function listPromptPartialsRecords(
   api: Auth0ManagementApiClient
 ): Promise<Record<string, unknown>[]> {

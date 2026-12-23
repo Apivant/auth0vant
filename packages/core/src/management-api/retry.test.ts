@@ -92,6 +92,22 @@ describe("isApproachingLimit", () => {
       false
     );
   });
+
+  // The ratio alone breaks down for a small bucket - 20% of a limit of 2 rounds to 0, so without
+  // this floor, isApproachingLimit would never fire until remaining is already 0 (one request too
+  // late). Confirmed against a real tenant: `/prompts/{prompt}/partials` 429ing on the very next
+  // sequential request with no warning beforehand, consistent with a bucket this size.
+  it("is true once remaining drops to 1 or fewer, even if that's still a high ratio of a small limit", () => {
+    expect(isApproachingLimit({ limit: 2, remaining: 1, resetEpochSeconds: 0 })).toBe(
+      true
+    );
+  });
+
+  it("is false for a small limit while remaining is still above the floor", () => {
+    expect(isApproachingLimit({ limit: 2, remaining: 2, resetEpochSeconds: 0 })).toBe(
+      false
+    );
+  });
 });
 
 describe("calculateFallbackBackoffDelay", () => {

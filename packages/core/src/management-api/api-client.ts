@@ -125,15 +125,22 @@ export function createManagementApiClient(
   // often the *only* signal this process ever gets that the bucket is empty (e.g. a whole
   // concurrent batch that got rate-limited together before any of them saw a healthy response),
   // so excluding it here would mean every later batch keeps firing blind into more 429s instead of
-  // learning from the one that already happened. The `delayMs <= 0` guard in reserveBucketSlot
-  // below is what keeps this from re-triggering a redundant pause right after retryOn429 already
-  // waited out that same 429 - not excluding 429 data in the first place.
+  // learning from the one that already happened.
   let lastKnownRateLimit: RateLimitInfo | undefined;
   // Set whenever reserveBucketSlot decides to pause; every call (not just the one that decided to
   // pause) checks it first, so concurrent callers already past the decision point still wait out
   // the same pause instead of racing ahead.
   let pausedUntilMs = 0;
 
+  // Called once per logical request() call, *not* from inside retryOn429's retry loop - a retry
+  // already got its own precise reset-based wait from retryOn429 itself (using the 429's own
+  // headers), so re-running this on each retry would just re-evaluate the exact same data
+  // immediately after that wait, always landing on the "reset time already passed" branch below
+  // and silently clearing the one signal a concurrent sibling needed to see, before it ever got a
+  // chance to. Keeping this outside the retry loop means a 429 still informs every *other*,
+  // genuinely new dispatch (the real point of tracking it at all), without the owning request's
+  // own retry immediately erasing that signal first.
+  //
   // Runs synchronously up to its first `await`, which is what makes it safe for concurrent
   // dispatch (see mapWithConcurrency, concurrency.ts): several requests started at once each call
   // this in strict order before any of them reaches the network, so the decrement below is never
@@ -174,11 +181,11 @@ export function createManagementApiClient(
   }
 
   return {
-    request<T>({ method, path, query, body }: RequestDescriptor): Promise<T> {
+    async request<T>({ method, path, query, body }: RequestDescriptor): Promise<T> {
+      await reserveBucketSlot(method, path);
+
       return retryOn429(
         async () => {
-          await reserveBucketSlot(method, path);
-
           const response = await fetch(buildUrl(domain, path, query), {
             method,
             headers: {

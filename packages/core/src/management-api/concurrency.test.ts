@@ -43,4 +43,22 @@ describe("mapWithConcurrency", () => {
 
     expect(result).toEqual([2, 4]);
   });
+
+  it("starts up to `limit` items concurrently, in the same synchronous burst", async () => {
+    const order: string[] = [];
+
+    await mapWithConcurrency([1, 2, 3, 4, 5], 5, async (item) => {
+      order.push(`start-${item}`);
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      order.push(`end-${item}`);
+      return item;
+    });
+
+    // all 5 starts happen before any end, since they're all dispatched in the same tick rather
+    // than waiting for each other - the opposite of the "first item alone" behavior this project
+    // tried and reverted (see concurrency.ts's own comment on why).
+    expect(order.slice(0, 5).sort()).toEqual(
+      ["start-1", "start-2", "start-3", "start-4", "start-5"].sort()
+    );
+  });
 });
