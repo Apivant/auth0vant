@@ -138,14 +138,56 @@ async function runClientGrantScopesFix(
   });
 }
 
+interface FixMenuOptions {
+  tenant?: string;
+}
+
+// The bare `fix` fallback when no subcommand was given - same "prompt for what to run" pattern as
+// delete.ts's promptAndDelete.
+async function promptAndRunFix(
+  options: FixMenuOptions,
+  prompts: PromptSession
+): Promise<void> {
+  const fixType = await prompts.select<"app-urls" | "client-grant-scopes">(
+    "Which fix do you want to run?",
+    [
+      {
+        label:
+          "app-urls - add this app's dev/deployed callback, logout, and origin URLs to local clients",
+        value: "app-urls",
+      },
+      {
+        label:
+          "client-grant-scopes - fix the M2M application's client grant scopes on the tenant",
+        value: "client-grant-scopes",
+      },
+    ]
+  );
+
+  if (fixType === "app-urls") {
+    await runAppUrlsFix(options, prompts);
+    return;
+  }
+  await runClientGrantScopesFix(options, prompts);
+}
+
 export function registerFixCommand(program: Command): void {
   const fix = program
     .command("fix")
     .description(
       "Apply a targeted fix to a tenant - most subcommands only touch local config files " +
         "(run `demo push` after to deploy); `client-grant-scopes` is the one exception and " +
-        "calls the Auth0 Management API directly."
-    );
+        "calls the Auth0 Management API directly. Run with no subcommand for a menu."
+    )
+    .option("--tenant <name>", "tenant directory name (skips interactive selection)")
+    .action(async (options: FixMenuOptions) => {
+      const prompts = new PromptSession();
+      try {
+        await promptAndRunFix(options, prompts);
+      } finally {
+        prompts.close();
+      }
+    });
 
   fix
     .command("app-urls")

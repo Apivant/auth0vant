@@ -4,7 +4,11 @@ import type { RequestDescriptor } from "../api-client.js";
 import { debugLog } from "../../logger.js";
 import { requireScopes } from "../requireScopes.js";
 import { stripFields } from "../stripFields.js";
-import { stripSecretEncoded, stripTokenVaultPrivilegedAccess } from "./sanitize.js";
+import {
+  stripSecretEncoded,
+  stripThirdPartyUnsupportedFields,
+  stripTokenVaultPrivilegedAccess,
+} from "./sanitize.js";
 
 export type CreateClientParams = Omit<
   Management.CreateClientRequestContent,
@@ -21,6 +25,11 @@ const STRIPPED_CREATE_FIELDS = [
   "updated_at",
   "encrypted",
   "client_id",
+  // Pulled from an existing client's own tenant-assigned security posture - carrying it over to a
+  // brand-new client on a different tenant isn't a config choice being deployed, it's stale state
+  // from wherever the file was copied from. See update-client.ts's own strip of this field for why
+  // it can never be changed afterward either.
+  "third_party_security_mode",
 ] as const;
 
 // https://auth0.com/docs/api/management/v2/clients/post-clients
@@ -61,6 +70,7 @@ export function buildCreateClientRequest(
   body = stripFields(body, STRIPPED_CREATE_FIELDS, "create-client");
   body = stripSecretEncoded(body, "create-client");
   body = stripTokenVaultPrivilegedAccess(body, "create-client");
+  body = stripThirdPartyUnsupportedFields(body, "create-client");
 
   return {
     method: "POST",

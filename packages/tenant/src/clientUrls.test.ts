@@ -81,6 +81,22 @@ describe("applyAppUrlsToClient", () => {
 
     expect(updated).toEqual(clientWithoutId);
   });
+
+  it("adds callback and origin URLs but never a logout URL for a third-party client", () => {
+    const thirdPartyClient: Auth0Client = {
+      ...clientFixture,
+      app_type: "spa",
+      is_first_party: false,
+      allowed_logout_urls: [],
+      web_origins: [],
+    };
+
+    const updated = applyAppUrlsToClient(thirdPartyClient, "http://localhost:3000");
+
+    expect(updated.callbacks).toContain("http://localhost:3000/callback/abc123");
+    expect(updated.web_origins).toContain("http://localhost:3000");
+    expect(updated.allowed_logout_urls).toEqual([]);
+  });
 });
 
 describe("missingAppUrls", () => {
@@ -146,5 +162,16 @@ describe("missingAppUrls", () => {
     expect(
       missingAppUrls(clientWithoutId as Auth0Client, "http://localhost:3000")
     ).toEqual([]);
+  });
+
+  it("never reports a missing logout URL for a third-party client", () => {
+    const thirdPartyClient: Auth0Client = {
+      ...clientFixture,
+      is_first_party: false,
+      callbacks: ["http://localhost:3000/callback/abc123"],
+      allowed_logout_urls: [],
+    };
+
+    expect(missingAppUrls(thirdPartyClient, "http://localhost:3000")).toEqual([]);
   });
 });

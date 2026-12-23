@@ -21,4 +21,15 @@ describe("buildUpdateClientRequest", () => {
       buildUpdateClientRequest("abc123", { name: "My App", client_secret: "x" } as never)
     ).toThrow(/rotate it through the dedicated rotate-secret endpoint/);
   });
+
+  it("strips native_social_login for a third-party client", () => {
+    const request = buildUpdateClientRequest("abc123", {
+      name: "My App",
+      is_first_party: false,
+      native_social_login: { apple: { enabled: false } },
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    } as any);
+
+    expect(request.body).toEqual({ name: "My App", is_first_party: false });
+  });
 });

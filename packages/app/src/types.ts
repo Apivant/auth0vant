@@ -25,7 +25,7 @@ export type Auth0Client = Omit<
   >,
   "app_type" | "token_endpoint_auth_method"
 > &
-  Pick<Client, "logo_uri" | "client_metadata" | "description"> & {
+  Pick<Client, "logo_uri" | "client_metadata" | "description" | "is_first_party"> & {
     app_type: Auth0ClientType;
     token_endpoint_auth_method: string;
   };

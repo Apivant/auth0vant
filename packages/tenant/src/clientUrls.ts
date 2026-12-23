@@ -28,9 +28,10 @@ export function resolveBaseUrl(env: NodeJS.ProcessEnv, localAppPort: number): st
 // Which of this app's callback/logout/origin URLs for `baseUrl` a client is missing, based on its
 // app_type - non_interactive clients never log in, so none of these apply; regular_web clients
 // don't use web_origins (browser-based cross-origin authentication doesn't apply to a
-// server-side redirect flow). Read-only - the running app warns on what it finds here rather than
-// patching the client itself; see applyAppUrlsToClient for the import-time equivalent that does
-// write these in.
+// server-side redirect flow). A third-party client (is_first_party: false) never gets a logout
+// URL - Auth0 rejects any non-empty allowed_logout_urls for one, regardless of app_type. Read-only
+// - the running app warns on what it finds here rather than patching the client itself; see
+// applyAppUrlsToClient for the import-time equivalent that does write these in.
 export function missingAppUrls(client: Auth0Client, baseUrl: string): string[] {
   if (client.app_type === "non_interactive") {
     return [];
@@ -45,7 +46,10 @@ export function missingAppUrls(client: Auth0Client, baseUrl: string): string[] {
   if (!(client.callbacks || []).includes(appUrls.callbackUrl)) {
     missing.push(`callback ${appUrls.callbackUrl}`);
   }
-  if (!(client.allowed_logout_urls || []).includes(appUrls.logoutUrl)) {
+  if (
+    client.is_first_party !== false &&
+    !(client.allowed_logout_urls || []).includes(appUrls.logoutUrl)
+  ) {
     missing.push(`logout URL ${appUrls.logoutUrl}`);
   }
   if (
@@ -76,10 +80,12 @@ function ensureUrls(client: Auth0Client, appUrls: AppUrls): Auth0Client {
   return {
     ...client,
     callbacks: addIfMissing(client.callbacks || [], appUrls.callbackUrl),
-    allowed_logout_urls: addIfMissing(
-      client.allowed_logout_urls || [],
-      appUrls.logoutUrl
-    ),
+    ...(client.is_first_party !== false && {
+      allowed_logout_urls: addIfMissing(
+        client.allowed_logout_urls || [],
+        appUrls.logoutUrl
+      ),
+    }),
     ...(client.app_type !== "regular_web" && {
       web_origins: addIfMissing(client.web_origins || [], appUrls.origin),
     }),

@@ -4,7 +4,11 @@ import type { RequestDescriptor } from "../api-client.js";
 import { debugLog } from "../../logger.js";
 import { requireScopes } from "../requireScopes.js";
 import { stripFields } from "../stripFields.js";
-import { stripSecretEncoded, stripTokenVaultPrivilegedAccess } from "./sanitize.js";
+import {
+  stripSecretEncoded,
+  stripThirdPartyUnsupportedFields,
+  stripTokenVaultPrivilegedAccess,
+} from "./sanitize.js";
 
 export type UpdateClientParams = Omit<
   Management.UpdateClientRequestContent,
@@ -116,6 +120,7 @@ export function buildUpdateClientRequest(
   body = stripFields(body, STRIPPED_UPDATE_FIELDS, "update-client");
   body = stripSecretEncoded(body, "update-client");
   body = stripTokenVaultPrivilegedAccess(body, "update-client");
+  body = stripThirdPartyUnsupportedFields(body, "update-client");
 
   return {
     method: "PATCH",

@@ -50,3 +50,34 @@ export function stripTokenVaultPrivilegedAccess(
   const { token_vault_privileged_access: _tokenVaultPrivilegedAccess, ...rest } = body;
   return rest;
 }
+
+// Fields Auth0 rejects outright on a third-party client (is_first_party: false) - "property not
+// supported", regardless of value - discovered one at a time against real deploy errors rather
+// than ported from deploy-cli. Unlike allowed_logout_urls (a VALUE restriction - must be [],
+// enforced by clientUrls.ts's applyAppUrlsToClient skipping the logout URL for one of these), a
+// field here is dropped outright because the API won't take it at all, so there's nothing for a
+// first-party client to lose: only acts when is_first_party is explicitly false, leaving every
+// other client's own native_social_login (or whatever's added here next) untouched.
+const THIRD_PARTY_UNSUPPORTED_FIELDS = ["native_social_login"] as const;
+
+export function stripThirdPartyUnsupportedFields(
+  body: Record<string, unknown>,
+  context: string
+): Record<string, unknown> {
+  if (body.is_first_party !== false) {
+    return body;
+  }
+
+  let result = body;
+  for (const field of THIRD_PARTY_UNSUPPORTED_FIELDS) {
+    if (!(field in result)) {
+      continue;
+    }
+    logGuardrail(
+      `stripping "${field}" from ${context} - not supported for a third-party client (is_first_party: false)`
+    );
+    const { [field]: _removed, ...rest } = result;
+    result = rest;
+  }
+  return result;
+}

@@ -4,12 +4,15 @@ Applies a targeted fix to a tenant. Most subcommands only touch local config fil
 `demo push` afterward to deploy whatever changed); `client-grant-scopes` is the one exception and
 calls the Auth0 Management API directly.
 
+Run `demo fix` with no subcommand for a menu to pick which fix to run.
+
 ## demo fix app-urls
 
 Adds this app's callback/logout/origin URLs to every local client under the selected tenant's
 `clients/` directory that's missing them - for both the dev URL (`local_app_port` in the project's
 root `.auth0vant.json`, defaulting to port `3000`) and the deployed one (`deployed_app_base_url`,
-if set). A client already up to date is left untouched.
+if set). A client already up to date is left untouched, and a client with no `client_id` yet
+(copied in from elsewhere, not yet pushed) is skipped rather than given a broken callback URL.
 
 ### Usage
 
