@@ -474,11 +474,11 @@ async function runWatch(options: WatchOptions, prompts: PromptSession): Promise<
     }
     menuOptions.push(
       {
-        label: autoDeploy ? "Auto-deploy OFF" : "Auto-deploy ON",
+        label: `Auto-deploy is ${autoDeploy ? "ON" : "OFF"}`,
         value: "toggle-auto-deploy",
       },
       {
-        label: `Validate: ${validateMode.toUpperCase()}`,
+        label: `Validate is ${validateMode.toUpperCase()}`,
         value: "cycle-validate-mode",
       },
       { label: "Generate", value: "generate" },

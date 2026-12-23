@@ -9,15 +9,15 @@ Watches local tenant config files and pushes changes as they're saved. Requires 
 demo watch [options]
 ```
 
-| Flag                   | Description                                                             |
-| ----------------------- | ---------------------------------------------------------------------- |
-| `--tenant <name>`      | Tenant directory name (skips interactive selection).                   |
-| `--file <path...>`     | Watch only these files (prompts to choose if omitted).                 |
-| `--entity <name...>`   | Watch only these entity types.                                         |
-| `--all`                | Watch every entity type that already has a local directory for this tenant. |
-| `--skip-pull-prompt`   | Don't prompt to pull local files before watching starts.               |
-| `--validate-mode <mode>` | `off`, `on` (default), or `block` - see "Validate modes" below.       |
-| `--auto-deploy`        | Deploy each change immediately instead of queuing it for the idle menu's "Deploy" option. |
+| Flag                     | Description                                                                               |
+| ------------------------ | ----------------------------------------------------------------------------------------- |
+| `--tenant <name>`        | Tenant directory name (skips interactive selection).                                      |
+| `--file <path...>`       | Watch only these files (prompts to choose if omitted).                                    |
+| `--entity <name...>`     | Watch only these entity types.                                                            |
+| `--all`                  | Watch every entity type that already has a local directory for this tenant.               |
+| `--skip-pull-prompt`     | Don't prompt to pull local files before watching starts.                                  |
+| `--validate-mode <mode>` | `off`, `on` (default), or `block` - see "Validate modes" below.                           |
+| `--auto-deploy`          | Deploy each change immediately instead of queuing it for the idle menu's "Deploy" option. |
 
 ## What it does
 
@@ -42,8 +42,8 @@ Quitting stops all file watchers and clears any pending timers.
 ## Validate modes
 
 `--validate-mode` (default `on`) controls what happens before each deploy. It can also be cycled
-mid-session from the idle menu's **Validate: OFF/ON/BLOCK** option, which steps through the three
-in order.
+mid-session from the idle menu's **Validate is OFF/ON/BLOCK** option, which steps through the
+three in order.
 
 - **`off`** - deploy without validating at all.
 - **`on`** - before deploying, validate every currently-watched file (not just the one that
