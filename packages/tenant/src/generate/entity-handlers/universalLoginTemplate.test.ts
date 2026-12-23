@@ -55,6 +55,31 @@ describe("handleUniversalLoginTemplate", () => {
     expect(created).toEqual([]);
   });
 
+  it("writes the bundled Blank content - just the two required placeholders, no debug script", async () => {
+    dir = await mkdtemp(join(tmpdir(), "ulp-template-generate-"));
+
+    await handleUniversalLoginTemplate(dir, undefined, [], fakePrompts("Blank"));
+
+    const record = await readEntityRecord(dir, entity, "template");
+    expect(record.body).toContain("auth0:widget");
+    expect(record.body).toContain("auth0:head");
+    expect(record.body).not.toContain("console.log");
+  });
+
+  it("offers Blank and Starter as two separate choices, not deduped against each other", async () => {
+    dir = await mkdtemp(join(tmpdir(), "ulp-template-generate-"));
+    const select = vi.fn().mockImplementationOnce(selectByLabel("Starter"));
+    const prompts = { select, confirm: vi.fn() } as unknown as PromptSession;
+
+    await handleUniversalLoginTemplate(dir, undefined, [], prompts);
+
+    const [, options] = select.mock.calls[0]!;
+    expect((options as SelectOption<unknown>[]).map((o) => o.label)).toEqual([
+      "Blank",
+      "Starter",
+    ]);
+  });
+
   it("offers an external template and reads its content via its own universal_login.json pointer", async () => {
     dir = await mkdtemp(join(tmpdir(), "ulp-template-generate-"));
     templatesDir = await mkdtemp(join(tmpdir(), "ulp-template-templates-"));

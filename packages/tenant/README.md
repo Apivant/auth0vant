@@ -675,16 +675,24 @@ exists for a prompt/language, later runs skip the live check and just merge the 
 merge-not-refuse behavior as `Partial`; picking a key that already has local content prompts to
 overwrite rather than silently clobbering it.
 
-`ULP Template` (for `branding-ulp`, also covered under `pull`) also has a built-in
-default - a bundled "Starter" option (copied from `auth0-templates`' own
-`ULP Template > Blank`, a minimal `<head>{%- auth0:head -%}</head>`/`<body>{%- auth0:widget
--%}</body>` skeleton), so generating a
-tenant's first Universal Login template needs no templates directory either. If a templates
-directory defines its own `ULP Template > <name>` entry (reading its content via the same
-`universal_login.json` → `body` pointer convention `auth0-templates` already uses, e.g.
-`ULP Template > Dev panel`), it's offered alongside "Starter"; a same-named entry overrides the
-built-in. Since this entity is a singleton (one template per tenant), picking anything when local
-content already exists prompts to overwrite rather than refusing.
+`ULP Template` (for `branding-ulp`, also covered under `pull`) also has two built-in defaults, so
+generating a tenant's first Universal Login template needs no templates directory either (confirmed
+with the user 2026-12-23 that these are two genuinely separate choices, not the same thing under
+two names - a stale comment and this very paragraph once both called the bundled "Starter" content
+"Blank", which it never was):
+
+- **"Blank"** - nothing beyond the two placeholders Auth0 actually requires
+  (`{%- auth0:head -%}`/`{%- auth0:widget -%}`).
+- **"Starter"** - copied from `auth0-templates`' own `ULP Template > Starter`: the same two
+  placeholders plus a small debug `console.log` naming the current prompt/screen, handy while first
+  wiring a tenant up.
+
+If a templates directory defines its own `ULP Template > <name>` entry (reading its content via the
+same `universal_login.json` → `body` pointer convention `auth0-templates` already uses, e.g.
+`ULP Template > Dev panel`), it's offered alongside both built-ins; a same-named entry (matched by
+label, e.g. a real external `ULP Template > Starter`) overrides the matching built-in. Since this
+entity is a singleton (one template per tenant), picking anything when local content already exists
+prompts to overwrite rather than refusing.
 
 `Custom Domain (Auth0-managed)` (for `custom-domains`, also covered under `pull`) is the fourth
 built-in type - prompts only for the domain name and writes

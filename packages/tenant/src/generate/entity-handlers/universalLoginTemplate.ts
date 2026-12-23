@@ -9,10 +9,18 @@ import type { CreatedRecord } from "../offerToImportCreated.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 
-// Bundled copy of auth0-templates' own "ULP Template > Blank" content, so this works with no
-// templates directory checked out at all - same reasoning as Partial's built-ins (see
-// promptPartials.ts), just with real starter content instead of an empty stub, since there's a
-// real, sensible default to offer here.
+// Two built-ins, so this works with no templates directory checked out at all - same reasoning as
+// Partial's own built-ins (see promptPartials.ts):
+// - "Blank" - nothing beyond the two placeholders Auth0 actually requires
+//   (auth0:head/auth0:widget), confirmed with the user 2026-12-23 as a genuinely separate, minimal
+//   choice - not the same thing "Starter" already was, despite some stale comments/docs
+//   elsewhere once calling *that* "Blank" (it isn't - see BUILT_IN_STARTER_PATH's own comment).
+// - "Starter" - bundled copy of auth0-templates' own "ULP Template > Starter" content: the same
+//   two placeholders plus a small debug console.log naming the current prompt/screen, handy while
+//   first wiring a tenant up. Named to match that real external template exactly, so a same-named
+//   external entry overrides this one (see externalOptions/the override logic below) rather than
+//   showing up as a confusing duplicate.
+const BUILT_IN_BLANK_PATH = join(here, "universalLoginTemplateBlank.liquid");
 const BUILT_IN_STARTER_PATH = join(here, "universalLoginTemplate.liquid");
 
 interface TemplateOption {
@@ -22,6 +30,7 @@ interface TemplateOption {
 
 function builtInOptions(): TemplateOption[] {
   return [
+    { label: "Blank", readContent: () => readFileSync(BUILT_IN_BLANK_PATH, "utf-8") },
     { label: "Starter", readContent: () => readFileSync(BUILT_IN_STARTER_PATH, "utf-8") },
   ];
 }
