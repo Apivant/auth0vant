@@ -52,10 +52,10 @@ const EVENT_TYPES = [
   // "role.created",
   // "role.deleted",
   // "role.updated",
+  // "user.role.assigned",
+  // "user.role.deleted",
   "user.created",
   "user.deleted",
-  "user.role.assigned",
-  "user.role.deleted",
   "user.updated",
 ] as const;
 
