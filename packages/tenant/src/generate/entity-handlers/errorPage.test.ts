@@ -3,10 +3,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type {
-  PromptSession,
-  SelectOption,
-} from "auth0vant/packages/core/src/index.js";
+import type { PromptSession, SelectOption } from "auth0vant/packages/core/src/index.js";
 import { readEntityRecord } from "../../localEntityFiles.js";
 import { findEntityDefinition } from "../../entityRegistry.js";
 import { handleErrorPage } from "./errorPage.js";

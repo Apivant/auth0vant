@@ -1,8 +1,5 @@
 import { dirname } from "node:path";
-import {
-  isTenantType,
-  type TenantType,
-} from "auth0vant/packages/core/src/index.js";
+import { isTenantType, type TenantType } from "auth0vant/packages/core/src/index.js";
 import { loadTenantConfigFile } from "./tenantConfigFile.js";
 
 // The single place every command resolves a tenant's type from its checked-in config - a

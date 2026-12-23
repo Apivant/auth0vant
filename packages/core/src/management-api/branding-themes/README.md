@@ -17,10 +17,10 @@ calls `update()` - this is the first one needing a get-or-create decision at wri
 
 This module only exposes the three raw primitives (`get`, `create`, `update(themeId, body)`) -
 mirroring the real endpoints 1:1, same as every other entity module. The get-or-create branching
-itself lives in `packages/tenant-config/src/brandingThemeEntity.ts`, not here - deciding which
-endpoint to call based on whether a theme already exists is tenant-config's job (see this project's
-own boundary: entity-specific sequencing belongs in `packages/tenant-config`, not
-`management-api/`). From there it's one of two sub-resources `packages/tenant-config/src/
+itself lives in `packages/tenant/src/brandingThemeEntity.ts`, not here - deciding which
+endpoint to call based on whether a theme already exists is tenant's job (see this project's
+own boundary: entity-specific sequencing belongs in `packages/tenant`, not
+`management-api/`). From there it's one of two sub-resources `packages/tenant/src/
 brandingEntity.ts` groups under one local `"branding"` entity, alongside the separate, much
 simpler `../branding-settings/` module (`GET`/`PATCH /branding`) - the two are independent API
 resources with no automatic sync between them, just sibling local files

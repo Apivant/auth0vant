@@ -24,7 +24,9 @@ export function handleAppPasswordPage({
   response: Response;
 }): void {
   const returnTo = sanitizeReturnTo(request.query.return_to);
-  response.send(renderAppPasswordPage({ returnTo: returnTo !== "/" ? returnTo : undefined }));
+  response.send(
+    renderAppPasswordPage({ returnTo: returnTo !== "/" ? returnTo : undefined })
+  );
 }
 
 export function handleAppPasswordSubmit({
@@ -39,14 +41,12 @@ export function handleAppPasswordSubmit({
   const body = request.body as Record<string, string>;
   const returnTo = sanitizeReturnTo(body.return_to);
   if (body.password !== appPassword) {
-    response
-      .status(401)
-      .send(
-        renderAppPasswordPage({
-          error: "Incorrect password.",
-          returnTo: returnTo !== "/" ? returnTo : undefined,
-        })
-      );
+    response.status(401).send(
+      renderAppPasswordPage({
+        error: "Incorrect password.",
+        returnTo: returnTo !== "/" ? returnTo : undefined,
+      })
+    );
     return;
   }
 

@@ -14,7 +14,7 @@ branding config. `branding-themes/` is a separate, much more granular resource (
 colors, per-element fonts, widget layout, ...) for the New Universal Login Experience. **The two
 are independent API resources with no automatic sync between them** - updating one never changes
 the other, and the theme has no equivalent of `favicon_url` or a gradient page background at all.
-See `packages/tenant-config/src/brandingEntity.ts` for how this project groups both under one
+See `packages/tenant/src/brandingEntity.ts` for how this project groups both under one
 `"branding"` entity anyway, as two sibling local files rather than shared data.
 
 ## No field stripping

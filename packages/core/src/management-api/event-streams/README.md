@@ -54,10 +54,10 @@ destination shapes) still reuses the SDK's own types directly, since those don't
 ## Masking the webhook secret
 
 Unlike actions' `secrets[]` (a dedicated write-only array with its own `hasSecrets`/
-`restoreSecretsValues` machinery in `packages/tenant-config`), a webhook destination's
+`restoreSecretsValues` machinery in `packages/tenant`), a webhook destination's
 `password`/`token`/`header_value` is just an ordinary string field one level into `destination`.
 This project's existing `##NAME##` keyword-placeholder convention
-(`packages/tenant-config/src/keywordPlaceholders.ts`) already walks a record's entire tree looking
+(`packages/tenant/src/keywordPlaceholders.ts`) already walks a record's entire tree looking
 for `##NAME##` strings, resolving them from the tenant's own `.env` right before every push/import
 and re-masking them from whatever the API echoes back afterward - so a local record with
 `"password": "##EVENT_STREAM_WEBHOOK_BASIC_AUTH_PASSWORD##"` already works with zero event-streams-

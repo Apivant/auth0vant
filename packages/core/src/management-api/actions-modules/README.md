@@ -37,14 +37,14 @@ this file only covers what's different here.
   `{ code, secrets, dependencies }`; `name` is stripped from a write body the same way read-only
   fields are, not because it's read-only but because this call rejects it outright.
 
-## Version reconciliation (built in `packages/tenant-config`)
+## Version reconciliation (built in `packages/tenant`)
 
 Publishing a new version bumps `latest_version_number` on the module (API-side only - not
 persisted to local config, see above), but doesn't touch any Action that references this module by
 `{ module_name, module_version_number }` - those references go stale until something explicitly
 reconciles them. As decided (confirmed with the user, 2026-11-23), this is push-orchestration logic
 spanning two entities, so it isn't in this directory - it's
-`packages/tenant-config/src/reconcileModuleVersion.ts`, reading the new version number directly
+`packages/tenant/src/reconcileModuleVersion.ts`, reading the new version number directly
 off `publishVersion()`'s own response (via `entityRegistry.ts`'s `publishAfterWrite` hook on the
 `action-modules` entity), not a local copy of `latest_version_number` (there still isn't one). Per
 a later decision (confirmed with the user, 2026-12-06): every local Action referencing the module is
@@ -57,7 +57,7 @@ are never stored locally at all (confirmed with the user, 2026-12-11). Resolving
 live, right before every Action create/update (whether that Action already existed or is being
 imported for the first time, e.g. alongside a brand-new module in the same run), is a separate,
 more general piece of push-orchestration logic:
-`packages/tenant-config/src/resolveActionModuleReferences.ts`, wired into every
+`packages/tenant/src/resolveActionModuleReferences.ts`, wired into every
 `pushSingleFile`/`importSingleFile` call via `entityRegistry.ts`'s `resolveReferences` hook on the
 `actions` entity. It looks the named module up via `list()`, lists its versions
 (`list-action-module-versions.ts` below) to resolve `module_version_number` to a real

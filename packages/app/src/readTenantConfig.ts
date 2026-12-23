@@ -3,7 +3,7 @@ import { join } from "node:path";
 
 import type { Management } from "auth0";
 
-import { resolveTenantDomain } from "auth0vant/packages/tenant-config/src/resolveTenantDomain.js";
+import { resolveTenantDomain } from "auth0vant/packages/tenant/src/resolveTenantDomain.js";
 import type { TenantConfig } from "./types.js";
 
 type CustomDomain = Management.CustomDomain;

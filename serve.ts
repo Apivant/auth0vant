@@ -12,7 +12,7 @@ import {
   renderClientPage,
   renderCallbackPage,
 } from "auth0vant/packages/app/src/index.js";
-import { resolveBaseUrl } from "auth0vant/packages/tenant-config/src/clientUrls.js";
+import { resolveBaseUrl } from "auth0vant/packages/tenant/src/clientUrls.js";
 
 const {
   app,

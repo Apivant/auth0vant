@@ -19,7 +19,7 @@ function isValidFilename(name: string): boolean {
 }
 
 // The trigger/version pairs this project's own Action smoke-test harness documents support for
-// (packages/tenant-config/README.md's own table, @auth0/actions' test subpaths) - the canonical,
+// (packages/tenant/README.md's own table, @auth0/actions' test subpaths) - the canonical,
 // versioned list to offer when generating a blank Action with no template to read
 // supported_triggers from.
 const BLANK_ACTION_TRIGGERS = [

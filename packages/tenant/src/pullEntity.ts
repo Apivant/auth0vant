@@ -113,7 +113,12 @@ export async function pullSingleFile(
 ): Promise<string> {
   if (entity.isSingleton) {
     const record = await entity.get(api, "");
-    return writeEntityRecord(tenantDir, entity, omitUpdatedAt(tenantDir, record), baseFileName);
+    return writeEntityRecord(
+      tenantDir,
+      entity,
+      omitUpdatedAt(tenantDir, record),
+      baseFileName
+    );
   }
 
   const existing = await readEntityRecord(tenantDir, entity, baseFileName);
@@ -124,5 +129,10 @@ export async function pullSingleFile(
   );
 
   const record = await entity.get(api, id);
-  return writeEntityRecord(tenantDir, entity, omitUpdatedAt(tenantDir, record), baseFileName);
+  return writeEntityRecord(
+    tenantDir,
+    entity,
+    omitUpdatedAt(tenantDir, record),
+    baseFileName
+  );
 }

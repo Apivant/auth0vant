@@ -25,7 +25,7 @@ import {
   registerValidateCommand,
   registerValidateListCommand,
   registerWatchCommand,
-} from "auth0vant/packages/tenant-config/src/index.js";
+} from "auth0vant/packages/tenant/src/index.js";
 import { Command } from "commander";
 
 // Read rather than hardcoded so `demo --version` always matches the installed package, not

@@ -1,4 +1,4 @@
-# auth0-demo-tenant-config
+# auth0-demo-tenant
 
 The `demo init`, `demo validate`, `demo validate-list`, `demo pull`, `demo generate`, `demo push`,
 `demo report`, `demo watch`, `demo fix`, `demo delete`, and `demo token` commands - everything to

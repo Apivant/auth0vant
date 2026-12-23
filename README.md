@@ -88,7 +88,7 @@ settings for the app itself - the same app regardless of which tenant is active:
 - `local_app_port` - the port `npm run start` listens on. Defaults to `3000` if not set.
 - `deployed_app_base_url` - this app's deployed URL, if it has one. Used alongside the local URL
   when adding a client's callback/logout/origin URLs (see `fix app-urls` in
-  `packages/tenant-config`'s README) and when checking a client for missing ones at startup.
+  `packages/tenant`'s README) and when checking a client for missing ones at startup.
 - `slack_webhook_url` - where the log-stream webhook (`/log-stream-webhook`, see `generate` >
   `Log Stream`) forwards incoming Auth0 log events. One Slack channel for the whole running app,
   not per-tenant, since this instance can have more than one tenant active across its lifetime.

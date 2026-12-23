@@ -20,7 +20,7 @@ export { buildDeletePhoneProviderRequest } from "./delete-phone-provider.js";
 // A standard collection resource, identified by its own server-assigned "id" - same shape as
 // phone-templates (real list()/create()/update()/delete(), no fixed path). Auth0 only allows one
 // phone provider per tenant in practice, but that's enforced server-side, not modeled here - see
-// packages/tenant-config/src/phoneProviderEntity.ts for how this project treats it as a singleton
+// packages/tenant/src/phoneProviderEntity.ts for how this project treats it as a singleton
 // anyway (one local file, synthesizing the "nothing configured yet" 404 this API has no dedicated
 // endpoint of its own to provide).
 export const identifierField = "id";

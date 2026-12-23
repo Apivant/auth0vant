@@ -459,11 +459,7 @@ async function runWatch(options: WatchOptions, prompts: PromptSession): Promise<
   );
 
   type MenuChoice =
-    | "deploy"
-    | "toggle-auto-deploy"
-    | "cycle-validate-mode"
-    | "generate"
-    | "quit";
+    "deploy" | "toggle-auto-deploy" | "cycle-validate-mode" | "generate" | "quit";
 
   // Rebuilt on every redraw (menu() calls this itself, not just once up front) - otherwise
   // "Deploy" showing up the moment a change lands in `pending` would only ever update the pinned

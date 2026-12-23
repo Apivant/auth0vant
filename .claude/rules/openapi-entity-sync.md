@@ -1,9 +1,9 @@
 ---
 paths:
   - "packages/core/src/management-api/**"
-  - "packages/tenant-config/src/entityRegistry.ts"
-  - "packages/tenant-config/src/*Entity*.ts"
-  - "packages/tenant-config/src/generate/entity-handlers/**"
+  - "packages/tenant/src/entityRegistry.ts"
+  - "packages/tenant/src/*Entity*.ts"
+  - "packages/tenant/src/generate/entity-handlers/**"
 ---
 
 - Before building or modifying an API entity, run `npm run openapi:update` and read the relevant

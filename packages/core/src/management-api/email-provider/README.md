@@ -24,7 +24,7 @@ carries `api_user`/`region`/`smtp_host`/`smtp_port`/`smtp_user` - never the actu
 (`api_key`/`accessKeyId`/`secretAccessKey`/`smtp_pass`/`clientSecret`/`connectionString`, depending
 on provider). A plain create/update response handed straight back to a caller would silently drop
 whatever secret (or `##NAME##` placeholder - see `keywordPlaceholders.ts`) was just sent, even
-though it's genuinely still set on the tenant - `packages/tenant-config/src/emailProviderEntity.ts`
+though it's genuinely still set on the tenant - `packages/tenant/src/emailProviderEntity.ts`
 merges the credentials just sent back into the response before returning it, the same reasoning as
 actions' own `secrets[].value` handling (`secretsMerge.ts`), just for a flat object instead of an
 array.

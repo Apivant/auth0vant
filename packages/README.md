@@ -15,7 +15,7 @@ every action - their options exist and show up in `--help`, but nothing runs yet
 
 ## `demo init`
 
-_auth0-demo-tenant-config._ Scaffolds a new demo project and connects it to a tenant. Takes no flags -
+_auth0-demo-tenant._ Scaffolds a new demo project and connects it to a tenant. Takes no flags -
 everything but the project folder is gathered through prompts, since this is a one-off setup
 step a person runs occasionally rather than something scripted or run in CI/CD. Partially
 implemented: it creates the project folder, finds or creates a tenant folder (resuming one left
@@ -44,7 +44,7 @@ a generic command.
 
 ## `demo validate`
 
-_auth0-demo-tenant-config._ **Not implemented.** Runs validations against a tenant's local
+_auth0-demo-tenant._ **Not implemented.** Runs validations against a tenant's local
 config.
 
 | Option               | Description                                                       |
@@ -58,7 +58,7 @@ config.
 
 ## `demo pull`
 
-_auth0-demo-tenant-config._ **Not implemented.** Pulls tenant config from Auth0 into local files
+_auth0-demo-tenant._ **Not implemented.** Pulls tenant config from Auth0 into local files
 (read-only against the API).
 
 | Option               | Description                                            |
@@ -71,7 +71,7 @@ _auth0-demo-tenant-config._ **Not implemented.** Pulls tenant config from Auth0 
 
 ## `demo generate`
 
-_auth0-demo-tenant-config._ **Not implemented.** Generates local tenant config files from a
+_auth0-demo-tenant._ **Not implemented.** Generates local tenant config files from a
 source directory.
 
 | Option            | Description                                                |
@@ -82,7 +82,7 @@ source directory.
 
 ## `demo push`
 
-_auth0-demo-tenant-config._ **Not implemented.** Pushes local tenant config to Auth0. Entities
+_auth0-demo-tenant._ **Not implemented.** Pushes local tenant config to Auth0. Entities
 with no local id are created and have their id written back locally.
 
 | Option               | Description                                                                  |
@@ -95,7 +95,7 @@ with no local id are created and have their id written back locally.
 
 ## `demo watch`
 
-_auth0-demo-tenant-config._ **Not implemented.** Watches local tenant config files and pushes
+_auth0-demo-tenant._ **Not implemented.** Watches local tenant config files and pushes
 changes as they're saved. By default, prompts to pull first, validates each changed file before
 pushing it, and asks for confirmation if validation produces warnings.
 
@@ -110,7 +110,7 @@ pushing it, and asks for confirmation if validation produces warnings.
 
 ## `demo token`
 
-_auth0-demo-tenant-config._ Prints the management API token for a tenant, reusing the cached
+_auth0-demo-tenant._ Prints the management API token for a tenant, reusing the cached
 token in `tenants/<name>/.management-token.json` if it's still valid, otherwise fetching and
 caching a fresh one.
 

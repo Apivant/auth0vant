@@ -13,7 +13,7 @@ Same shape as `../phone-templates/` - real `list()`/`create()`/`get(id)`/`update
 `delete(id)`, no fixed singleton path. Auth0 only allows one phone provider per tenant in practice
 (confirmed via `auth0-deploy-cli`'s own `PhoneProviderHandler`, which warns if more), but that's
 enforced server-side, not something this module assumes - see
-`packages/tenant-config/src/phoneProviderEntity.ts` for how this project treats it as a singleton
+`packages/tenant/src/phoneProviderEntity.ts` for how this project treats it as a singleton
 anyway (one local file), including synthesizing the "nothing configured yet" 404 this API has no
 dedicated endpoint of its own to provide (only `list()`, which just answers with an empty array).
 

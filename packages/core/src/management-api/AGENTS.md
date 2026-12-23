@@ -47,7 +47,7 @@ index.ts                composition root - the only file that knows about every 
    - Exports `identifierField` (the field that addresses one record, e.g. `"client_id"`) and
      `isSingleton` (`false` for a normal collection resource like clients; `true` for a tenant-wide
      singleton with no id and no list/create/delete). Confirmed with the user 2026-12-06 for the
-     first real singleton, `settings` (tenant settings) - `packages/tenant-config`'s
+     first real singleton, `settings` (tenant settings) - `packages/tenant`'s
      `EntityDefinition` mirrors this same flag (see its own doc comments), and every generic
      command (pull/push/clone/watch) branches on it; `delete` refuses a singleton outright (see
      `commands/delete.ts` - there's nothing to orphan-scan without a `list()`, and a singleton
@@ -86,10 +86,10 @@ Easy to get wrong - re-read this before writing a builder:
 - **Not allowed in a builder or namespace method**: anything spanning multiple entities or records
   (diffing, exclusion lists, name-to-id resolution via another entity), or coordinating across
   separate handlers. That belongs "one layer up," in code that doesn't exist yet (referred to in
-  `001` as "the deploy scripts" - the future `push`/`watch` logic in `packages/tenant-config`).
+  `001` as "the deploy scripts" - the future `push`/`watch` logic in `packages/tenant`).
 - **Not allowed here at all**: a problem that's actually _fixable by editing local config_ (a
   deprecated field name a human could rename, a field set outside what's valid for the record's
-  shape). That belongs in `packages/tenant-config/src/validate/entity-handlers/<entity>/` instead - one file per check
+  shape). That belongs in `packages/tenant/src/validate/entity-handlers/<entity>/` instead - one file per check
   (not per field), prefixed with the entity name (`clientsDeprecatedFieldNames.ts`,
   `clientsCimdFieldsNotEditable.ts`), rolled up by an `index.ts`, run against local config _before_
   a push ever reaches this layer. `validate` and `management-api` are meant to stay independent -
@@ -178,7 +178,7 @@ pattern.
 
 Writing the `management-api/<entity>/` module is necessary but not sufficient for
 `demo pull`/`--entity`/`--local`/`--all` to know about it - that's a separate, small registration
-step in a different package: `packages/tenant-config/src/entityRegistry.ts`. Add one entry mapping
+step in a different package: `packages/tenant/src/entityRegistry.ts`. Add one entry mapping
 the entity's name to its `list`/`get` functions, `identifierField`, and a `fileName(record)`
 function (what a pulled record's local filename is based on, e.g. a client's `.name`). `pull --all`
 is exactly "every entry in this registry" - nothing else to wire up for a new entity to become
@@ -194,7 +194,7 @@ Auth0's own enums (a prompt/screen/factor name, say), that file's generated "Enu
 source of truth for it - cross-check the hardcoded list against it, and add a test that reads the
 committed reference file directly (never the gitignored `.cache/`) so future drift fails a normal
 test run instead of depending on someone remembering to diff by hand. See
-`packages/tenant-config/src/promptsTextEntity.ts`'s `PROMPT_NAMES` and its test for the pattern,
+`packages/tenant/src/promptsTextEntity.ts`'s `PROMPT_NAMES` and its test for the pattern,
 and `agents/plans/013 Add prompts custom text.md` for why this was added (a stale hardcoded list
 shipped before this check existed). This is also enforced as a path-scoped rule - see
 `.claude/rules/openapi-entity-sync.md`.
@@ -282,10 +282,10 @@ additionally wire in.
 - ~~`packages/core/src/management-api/actions-modules/README.md` has a standalone, unacted-on
   note: action module version numbers need to be pulled down after deployment and reconciled with
   the local module file - parked, not designed.~~ Built 2026-12-06 - see that README's "Version
-  reconciliation" section and `packages/tenant-config/src/reconcileModuleVersion.ts`.
+  reconciliation" section and `packages/tenant/src/reconcileModuleVersion.ts`.
 - ~~`actions/README.md`'s "Not yet built" named triggers (`/actions/triggers/:id/bindings`) as a
   gap - parked, not designed.~~ Built 2026-12-08, bindings only (not trigger metadata) - see
-  `triggers/README.md` and `packages/tenant-config/src/reconcileTriggerBindings.ts`. Deliberately
+  `triggers/README.md` and `packages/tenant/src/reconcileTriggerBindings.ts`. Deliberately
   add-only: an action's `all_changes_deployed` only describes build/deploy status, not binding
   intent (the live `Action` type has no "is this bound" field at all), so this never removes a
   binding on its own - confirmed with the user rather than porting the legacy

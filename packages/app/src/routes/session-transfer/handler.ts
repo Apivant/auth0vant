@@ -1,7 +1,7 @@
 import type { Request, Response } from "express";
 
 import { renderSessionTransferPage } from "./render.js";
-import { resolveBaseUrl } from "auth0vant/packages/tenant-config/src/clientUrls.js";
+import { resolveBaseUrl } from "auth0vant/packages/tenant/src/clientUrls.js";
 
 // The actor's client id lives in the session (set alongside auth0IdToken in
 // renderCallbackPage) - targetInitiateLoginUri and clientSecret both follow

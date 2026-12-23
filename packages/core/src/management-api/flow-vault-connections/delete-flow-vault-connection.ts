@@ -6,7 +6,7 @@ import { requireScopes } from "../requireScopes.js";
 // No is_system-style guard here, unlike resource-servers' own delete - a vault connection has no
 // built-in/undeletable records. The real cross-entity constraint (a flow still referencing this
 // connection) is enforced one layer up instead - see
-// packages/tenant-config/src/deleteEntity.ts's own assertNoFlowReferencesConnection and
+// packages/tenant/src/deleteEntity.ts's own assertNoFlowReferencesConnection and
 // agents/plans/021.
 export function buildDeleteFlowVaultConnectionRequest(
   id: string,

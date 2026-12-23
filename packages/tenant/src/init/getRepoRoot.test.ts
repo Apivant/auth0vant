@@ -5,7 +5,7 @@ import { REPO_ROOT } from "./getRepoRoot.js";
 
 // Purely directory-depth math (see getRepoRoot.ts's own comment) - fragile to any future move of
 // this file, and broke silently once already (fixed when this file moved from
-// packages/init/src/ into packages/tenant-config/src/init/, one level deeper, with no test to
+// packages/init/src/ into packages/tenant/src/init/, one level deeper, with no test to
 // catch it). Asserts against the real repo root's own package.json instead of just "a directory
 // exists", so a wrong depth (resolving to some other real directory) still fails.
 describe("REPO_ROOT", () => {

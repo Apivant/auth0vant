@@ -20,10 +20,10 @@ export interface TenantPathsWithOptionalType {
 
 const TENANTS_DIR = "./tenants";
 
-// A tenant's own .auth0vant.json, read directly rather than through tenant-config's
+// A tenant's own .auth0vant.json, read directly rather than through tenant's
 // loadTenantConfigFile/resolveTenantDomain/resolveTenantType (which also check
 // resource-servers/*.json for domain, and merge in a tenants-root-shared .auth0vant.json) - core
-// can't import tenant-config without a circular package dependency, and this legacy selection
+// can't import tenant without a circular package dependency, and this legacy selection
 // flow only needs its own tenant's domain and tenant_type, not that whole priority order.
 function readTenantConfigFile(tenantDir: string): Record<string, unknown> {
   try {

@@ -226,7 +226,7 @@ export async function resolveTenantDirectory(
 }
 
 // Resolves a tenant and builds a Management API client authenticated for it - every
-// tenant-config command's starting point.
+// tenant command's starting point.
 export async function bootstrapTenant(
   tenantsRoot: string,
   prompts: PromptSession,

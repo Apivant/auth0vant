@@ -35,7 +35,7 @@ masked subset. Same shape as `../phone-provider/`'s own `credentials` (see that 
 whatever a push sends is never returned, so there's nothing for this module to strip on read
 (unlike a client's `client_secret`, which the API does echo back and this layer has to filter out).
 Restoring a local file's `setup` after a create/update response (so a push doesn't silently drop it
-from disk) is a `packages/tenant-config` concern, not this layer - mirroring
+from disk) is a `packages/tenant` concern, not this layer - mirroring
 `phoneProviderEntity.ts`'s own `{ ...response, credentials }` restoration.
 
 ## `list()` omits `environment`
@@ -56,7 +56,7 @@ flow still references) is a cross-entity concern enforced one layer up instead -
 `actions[]` for a `connection_id` match before an actual delete (both `--file` and the
 orphan-scan `--entity`/`--all` paths) - same shape as that file's own `unbindIfAction` for
 actions/triggers. See `delete-flow-vault-connection.ts`'s own comment and
-`packages/tenant-config/src/deleteEntity.ts`.
+`packages/tenant/src/deleteEntity.ts`.
 
 ## Endpoints
 

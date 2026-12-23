@@ -33,6 +33,8 @@ describe("resolveKeepUpdatedAt", () => {
     mockLoadTenantConfigFile.mockReturnValue({ keepUpdatedAt: "yes" } as never);
 
     expect(resolveKeepUpdatedAt("./tenants/example")).toBe(false);
-    expect(console.warn).toHaveBeenCalledWith(expect.stringContaining("must be a boolean"));
+    expect(console.warn).toHaveBeenCalledWith(
+      expect.stringContaining("must be a boolean")
+    );
   });
 });

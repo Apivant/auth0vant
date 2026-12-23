@@ -8,9 +8,7 @@ vi.mock("../../tenantConfigFile.js", () => ({
 const { loadTenantConfigFile } = await import("../../tenantConfigFile.js");
 const mockLoadTenantConfigFile = vi.mocked(loadTenantConfigFile);
 
-const { normalizeTenantTag, resolveConfiguredTenantTag } = await import(
-  "./tenantTag.js"
-);
+const { normalizeTenantTag, resolveConfiguredTenantTag } = await import("./tenantTag.js");
 
 describe("normalizeTenantTag", () => {
   it.each([

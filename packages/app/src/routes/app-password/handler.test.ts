@@ -2,7 +2,10 @@ import { describe, expect, it, vi } from "vitest";
 
 import { handleAppPasswordPage, handleAppPasswordSubmit } from "./handler.js";
 
-function makeReqRes(body: Record<string, string> = {}, query: Record<string, string> = {}) {
+function makeReqRes(
+  body: Record<string, string> = {},
+  query: Record<string, string> = {}
+) {
   const req = { body, query, session: {} as { appAuthenticated?: boolean } };
   const res = {
     status: vi.fn().mockReturnThis(),
@@ -24,9 +27,7 @@ describe("handleAppPasswordPage", () => {
     const { req, res } = makeReqRes({}, { return_to: "/static/protected/secret.txt" });
     handleAppPasswordPage({ request: req as never, response: res as never });
     const html = res.send.mock.calls[0][0] as string;
-    expect(html).toContain(
-      'name="return_to" value="/static/protected/secret.txt"'
-    );
+    expect(html).toContain('name="return_to" value="/static/protected/secret.txt"');
   });
 
   it("drops an off-site return_to", () => {

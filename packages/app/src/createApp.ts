@@ -20,7 +20,7 @@ import {
 import {
   missingAppUrls,
   resolveBaseUrl,
-} from "auth0vant/packages/tenant-config/src/clientUrls.js";
+} from "auth0vant/packages/tenant/src/clientUrls.js";
 import { createClientMiddleware } from "./clientMiddleware.js";
 import { createM2mClientMiddleware } from "./m2mClientMiddleware.js";
 import { readClients } from "./readClients.js";
@@ -70,8 +70,11 @@ interface ActiveTenant {
 
 export async function createApp() {
   const projectRoot = process.cwd();
-  const { localAppPort, deployedAppBaseUrl: deployedUrl, appLinks } =
-    loadProjectConfig(projectRoot);
+  const {
+    localAppPort,
+    deployedAppBaseUrl: deployedUrl,
+    appLinks,
+  } = loadProjectConfig(projectRoot);
   const baseUrl = resolveBaseUrl(process.env, localAppPort);
 
   const tenantUserSchema = await loadTenantUserSchema(projectRoot);

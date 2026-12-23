@@ -23,7 +23,7 @@ export const ACTION_EXPORT_EXCLUDED_FIELDS = [
 // Management.ActionModuleReference's own shape, which has all four as plain optional fields,
 // same struct on read and write). Neither id belongs in local config: both are tenant-specific
 // and resolved fresh, live, before every push/import instead (see
-// packages/tenant-config/src/resolveActionModuleReferences.ts) - a local file only ever needs
+// packages/tenant/src/resolveActionModuleReferences.ts) - a local file only ever needs
 // module_name plus (optionally) module_version_number, same as auth0-deploy-cli's own dump format
 // (confirmed with the user, 2026-12-11). Not a flat stripFields list like
 // ACTION_EXPORT_EXCLUDED_FIELDS above since this is nested, per-entry - see index.ts's

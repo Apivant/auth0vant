@@ -57,7 +57,7 @@ the wrong paths immediately (see "What it catches" below).
   revises this schema as their API evolves; re-run `npm run openapi:update` and diff the result
   (`git diff tools/openapi/reference/`) to see what changed.
 - **When an entity module hardcodes a parameter's fixed value set locally** (e.g.
-  `packages/tenant-config/src/promptsTextEntity.ts`'s `PROMPT_NAMES`, mirroring `prompts.md`'s
+  `packages/tenant/src/promptsTextEntity.ts`'s `PROMPT_NAMES`, mirroring `prompts.md`'s
   `PromptGroupNameEnum`) - re-running this and diffing the group's "Enums" section is how to catch
   Auth0 adding/removing a value. Where practical, add a test that reads the committed
   `reference/<group>.md` line directly (see `promptsTextEntity.test.ts`'s own `PROMPT_NAMES` test)

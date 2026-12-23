@@ -2,10 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type {
-  PromptSession,
-  SelectOption,
-} from "auth0vant/packages/core/src/index.js";
+import type { PromptSession, SelectOption } from "auth0vant/packages/core/src/index.js";
 import { readEntityRecord } from "../../localEntityFiles.js";
 import { findEntityDefinition } from "../../entityRegistry.js";
 import { handlePromptPartial } from "./promptPartials.js";

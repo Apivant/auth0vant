@@ -14,10 +14,7 @@ import type {
   LoginMethod,
   TenantConfig,
 } from "../../types.js";
-import type {
-  SchemaField,
-  PrimitiveField,
-} from "auth0vant/packages/core/src/index.js";
+import type { SchemaField, PrimitiveField } from "auth0vant/packages/core/src/index.js";
 import { readTenantConfig } from "../../readTenantConfig.js";
 import { readConnections } from "../../readConnections.js";
 import { getLoginDomains, getDefaultLoginDomain } from "../../loginDomain.js";

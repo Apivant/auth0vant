@@ -47,8 +47,7 @@ describe("buildProjectPackageJson", () => {
       "init": "tsx node_modules/auth0vant/bin/demo.ts init",
       "clone": "tsx node_modules/auth0vant/bin/demo.ts clone",
       "validate": "tsx node_modules/auth0vant/bin/demo.ts validate",
-      "validate-list":
-        "tsx node_modules/auth0vant/bin/demo.ts validate-list",
+      "validate-list": "tsx node_modules/auth0vant/bin/demo.ts validate-list",
       "pull": "tsx node_modules/auth0vant/bin/demo.ts pull",
       "generate": "tsx node_modules/auth0vant/bin/demo.ts generate",
       "push": "tsx node_modules/auth0vant/bin/demo.ts push",
@@ -58,10 +57,8 @@ describe("buildProjectPackageJson", () => {
       "delete": "tsx node_modules/auth0vant/bin/demo.ts delete",
       "bulk-import": "tsx node_modules/auth0vant/bin/demo.ts bulk-import",
       "test": "jest",
-      "modules:local":
-        "npm install auth0vant@file:../auth0vant",
-      "modules:remote":
-        "npm install auth0vant@github:Apivant/auth0vant#main",
+      "modules:local": "npm install auth0vant@file:../auth0vant",
+      "modules:remote": "npm install auth0vant@github:Apivant/auth0vant#main",
       "build:deploy": "npm run modules:remote && npm install",
       "start:deploy": "npm start -- --tenant tenant-dev",
     });

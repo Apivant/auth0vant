@@ -51,7 +51,7 @@ export type ListAllActionModulesParams = Omit<ListActionModulesParams, "page">;
 // Unlike Management.Client, none of this entity's SDK response types carry a catch-all index
 // signature, so get/list/create/update deal in Record<string, unknown> directly rather than the
 // named Management.*ResponseContent types - this entity's module.* consumers (and
-// packages/tenant-config's EntityDefinition) already treat every record as Record<string, unknown>
+// packages/tenant's EntityDefinition) already treat every record as Record<string, unknown>
 // regardless, so nothing downstream loses anything by this being the return type here too.
 function stripExportFields(
   actionModule: Record<string, unknown>
@@ -125,7 +125,7 @@ export function createActionModulesNamespace(
     // field-stripping, same reasoning as publishVersion's own receipt), only used in-memory to
     // resolve an action's module_name/module_version_number to the real module_id/
     // module_version_id a create/update call needs - see
-    // packages/tenant-config/src/resolveActionModuleReferences.ts.
+    // packages/tenant/src/resolveActionModuleReferences.ts.
     listVersions: async (
       id: string,
       params?: Omit<ListActionModuleVersionsParams, "page">,

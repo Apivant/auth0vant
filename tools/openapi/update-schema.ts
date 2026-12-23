@@ -117,7 +117,7 @@ function extractScopes(op: OpenApiOperation): string[] {
 
 // A path/query parameter typed as a bare enum (e.g. "prompt" → `#/components/schemas/
 // PromptGroupNameEnum`) names a fixed set of values this project sometimes has to hardcode
-// locally (see packages/tenant-config/src/promptsTextEntity.ts's PROMPT_NAMES) - surfacing that
+// locally (see packages/tenant/src/promptsTextEntity.ts's PROMPT_NAMES) - surfacing that
 // set here means the existing "re-run openapi:update, git diff reference/" workflow (see the
 // skill doc) catches it growing/shrinking the same way it already catches a path or scope
 // changing, instead of a hardcoded list silently drifting out of sync. Only a direct `$ref` to a

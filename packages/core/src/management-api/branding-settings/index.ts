@@ -16,7 +16,7 @@ export type BrandingSettings = Management.GetBrandingResponseContent;
 // Login experience's config, not to be confused with the separate, much more granular
 // branding-themes/ module (the New Universal Login Experience's theme). The two are independent
 // API resources with no automatic sync between them - see
-// packages/tenant-config/src/brandingEntity.ts for how this project groups them under one
+// packages/tenant/src/brandingEntity.ts for how this project groups them under one
 // "branding" entity anyway (sibling local files, not shared data).
 export function createBrandingNamespace(
   client: ManagementApiClient,

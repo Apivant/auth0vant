@@ -21,7 +21,7 @@ for two things neither the OpenAPI schema nor `auth0-deploy-cli` expose:
     "reset-password": { "screens": ["reset-password-request", "reset-password-email", ...], "...": "..." }
   }
   ```
-  This is what `packages/tenant-config/src/generate/entity-handlers/promptsText.ts`'s
+  This is what `packages/tenant/src/generate/entity-handlers/promptsText.ts`'s
   `SCREENS_BY_PROMPT` is hand-copied from (fetched at version `1.227.4`), used to filter the
   `generate > Custom Text` screen picker down to screens that actually belong to the selected
   prompt.
@@ -72,11 +72,11 @@ there's no equivalent committed source to diff this against).
 1. Find a current version (see caveat above).
 2. `curl -s https://cdn.auth0.com/ulp/react-components/<version>/languages/prompts.json -o /tmp/ulp-prompts.json`
 3. Diff its `<prompt>.screens` arrays against `SCREENS_BY_PROMPT` in
-   `packages/tenant-config/src/generate/entity-handlers/promptsText.ts` - a small Python/Node
+   `packages/tenant/src/generate/entity-handlers/promptsText.ts` - a small Python/Node
    script reading both and printing added/removed screens per prompt is enough; no test enforces
    this automatically (see caveat above).
 4. Also diff its top-level keys against `PROMPT_NAMES`
-   (`packages/tenant-config/src/promptsTextEntity.ts`) - as of the `1.227.4` fetch, the CDN file
+   (`packages/tenant/src/promptsTextEntity.ts`) - as of the `1.227.4` fetch, the CDN file
    was missing `customized-consent` (a real prompt per the OpenAPI schema) and `SCREEN_NAMES` had
    one screen (`async-approval-wrong-user`) not present under any prompt in the CDN file either -
    both documented as known gaps in `SCREENS_BY_PROMPT`'s own comment; re-confirm they're still

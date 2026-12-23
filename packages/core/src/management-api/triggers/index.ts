@@ -19,7 +19,7 @@ export type { ActionTrigger, ListTriggersResponse } from "./list-triggers.js";
 
 // A trigger binding as the live API actually returns it - distinct from local config's own
 // actions/*.json shape, since bindings aren't a pullable/pushable entity in entityRegistry.ts.
-// This namespace exists purely as a helper for packages/tenant-config's own trigger-binding
+// This namespace exists purely as a helper for packages/tenant's own trigger-binding
 // reconciliation (see reconcileTriggerBindings.ts), not as a new ENTITY_REGISTRY entry.
 export interface TriggerBinding {
   id?: string;

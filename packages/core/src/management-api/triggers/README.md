@@ -10,14 +10,14 @@ See `../clients/README.md` and `../AGENTS.md` for the directory's general conven
 ## What's different from a normal entity
 
 - **This namespace itself isn't wired into `entityRegistry.ts`.** It's a thin API wrapper reused by
-  two different, independent tenant-config consumers:
-  `packages/tenant-config/src/reconcileTriggerBindings.ts`'s additive, invisible push-time
+  two different, independent tenant consumers:
+  `packages/tenant/src/reconcileTriggerBindings.ts`'s additive, invisible push-time
   reconciliation (bound purely off an action's own `supported_triggers`, never seen as a local
-  file), and `packages/tenant-config/src/triggersEntity.ts`, which **is** wired into
+  file), and `packages/tenant/src/triggersEntity.ts`, which **is** wired into
   `entityRegistry.ts` as the `"triggers"` entity - one `tenants/<tenant>/triggers/<trigger-id>.json`
   file per trigger id, whose `bindings` array is the live, ordered binding list, editable and
   reorderable through a normal pull/push. See that file and the `triggers` section of
-  `packages/tenant-config/README.md` for how the two relate.
+  `packages/tenant/README.md` for how the two relate.
 - **`updateBindings` replaces the _entire_ bindings list for a trigger in one call** - there's no
   "add one binding" endpoint. A caller has to pass every binding it wants to keep, not just the one
   it's changing. `TriggerBindingRef`'s own comment (in `update-trigger-bindings.ts`) explains how an

@@ -10,19 +10,14 @@ vi.mock("../../readTenantConfig.js", () => ({
 }));
 
 const mockTokenExchange = vi.fn();
-vi.mock(
-  "auth0vant/packages/core/src/index.js",
-  async (importOriginal) => {
-    const actual =
-      await importOriginal<
-        typeof import("auth0vant/packages/core/src/index.js")
-      >();
-    return {
-      ...actual,
-      createAuthenticationApi: vi.fn(() => ({ tokenExchange: mockTokenExchange })),
-    };
-  }
-);
+vi.mock("auth0vant/packages/core/src/index.js", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("auth0vant/packages/core/src/index.js")>();
+  return {
+    ...actual,
+    createAuthenticationApi: vi.fn(() => ({ tokenExchange: mockTokenExchange })),
+  };
+});
 
 import { renderSessionTransferPage } from "./render.js";
 

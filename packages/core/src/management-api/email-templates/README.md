@@ -11,7 +11,7 @@ follows. This README only covers what's specific to email templates.
 
 `templateName` is one of a fixed 14-value enum (`EmailTemplateNameEnum` - see
 `tools/openapi/reference/emailTemplates.md`'s "Enums" section) - there's no "list email templates"
-endpoint. `packages/tenant-config/src/emailTemplatesEntity.ts` synthesizes the full set and fetches
+endpoint. `packages/tenant/src/emailTemplatesEntity.ts` synthesizes the full set and fetches
 each one in parallel, the same way `promptPartialsEntity.ts` does for `/prompts/{prompt}/partials`.
 
 ## `update()` maps to `PUT` ("set"), not `PATCH` ("update")

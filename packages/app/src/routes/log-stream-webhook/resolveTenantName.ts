@@ -1,6 +1,6 @@
 import { join } from "node:path";
 
-import { loadTenantConfigFile } from "auth0vant/packages/tenant-config/src/tenantConfigFile.js";
+import { loadTenantConfigFile } from "auth0vant/packages/tenant/src/tenantConfigFile.js";
 
 export interface TenantDomainEntry {
   name: string;

@@ -84,7 +84,7 @@ export async function readTenantEnv(tenantDir: string): Promise<TenantEnv> {
 
 // Every key=value pair actually present in tenants/<name>/.env, not just the fixed TenantEnv keys
 // readTenantEnv parses above - what a ##NAME## keyword placeholder (see
-// packages/tenant-config/src/keywordPlaceholders.ts) is checked against, so a value only counts
+// packages/tenant/src/keywordPlaceholders.ts) is checked against, so a value only counts
 // as loaded when this tenant's own .env genuinely sets it. Deliberately not loadTenantEnvFile's
 // merged process.env - that would let an unrelated ambient shell variable of the same name
 // silently satisfy the check even though this tenant's own .env never set it.
@@ -118,7 +118,7 @@ export async function writeTenantEnvValue(
 // that time - not that they still are.
 //
 // Domain and tenant type are checked separately by the caller (see resolveTenantDomain and
-// resolveTenantType in packages/tenant-config) rather than here, since both are resolved from
+// resolveTenantType in packages/tenant) rather than here, since both are resolved from
 // disk (resource-servers/, .auth0vant.json) rather than from this env object.
 export function isTenantConfigured(env: TenantEnv): boolean {
   return Boolean(env.M2M_CLIENT_ID && env.M2M_CLIENT_SECRET);

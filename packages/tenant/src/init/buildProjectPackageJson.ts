@@ -81,7 +81,7 @@ export function buildProjectPackageJson(rootPackageJson: SourcePackageJson): str
       "jest": "^30.5.2",
       // Auth0's own official per-trigger Action types and test harness (getDefaultArguments(),
       // loadAction()) - still tagged "beta" upstream, so its API may shift between versions. See
-      // packages/tenant-config/README.md for the trigger-id-to-subpath table.
+      // packages/tenant/README.md for the trigger-id-to-subpath table.
       "@auth0/actions": "^0.37.0",
       ...pick(rootPackageJson.devDependencies, DEV_DEPENDENCY_KEYS),
       ...pick(rootPackageJson.dependencies, ESLINT_DEV_DEPENDENCY_KEYS),

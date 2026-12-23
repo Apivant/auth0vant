@@ -56,7 +56,7 @@ export function createManagementApiClient(options: ManagementApiClientOptions) {
 
   // options.scopes becomes every entity method's default `scopes` argument - the one place a
   // caller that doesn't track scopes per call (today, every command built on
-  // packages/tenant-config) still gets real client-side enforcement, for free, as long as
+  // packages/tenant) still gets real client-side enforcement, for free, as long as
   // whoever builds this client passes its token's actual scopes in.
   return {
     ...core,

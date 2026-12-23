@@ -57,7 +57,7 @@ it for both reads and writes:
   itself). `updateEnabledClients` is a thin one-call wrapper around a single PATCH - it does
   **not** enforce the API's own 50-entries-per-call limit itself (see that file's own comment);
   chunking a larger diff is the caller's job.
-- `packages/tenant-config/src/connectionsEntity.ts` is where all of this actually gets used:
+- `packages/tenant/src/connectionsEntity.ts` is where all of this actually gets used:
   `getConnectionRecord` merges `getEnabledClients`' real result onto a plain `get()` as
   `enabled_clients` (sorted, always set - even to `[]` - never left for the stale plain field to
   fill in); `syncEnabledClients` diffs a local file's desired list against what's actually enabled

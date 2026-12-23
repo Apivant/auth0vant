@@ -23,7 +23,7 @@ an id on import (a generic recursive object scan for any `connection_id` key, `f
 **This project deliberately doesn't do that** (confirmed with the user, 2026-12-16) - a flow's
 `actions` are kept exactly as the API returns them, real ids included, the same "store the
 identifier the API gave you" choice already made for `grants`' own `client_id`/`audience` (see
-`packages/tenant-config/README.md`'s own note on that entity). `clone`'s cross-tenant reference
+`packages/tenant/README.md`'s own note on that entity). `clone`'s cross-tenant reference
 problem this creates is explicitly out of scope for now, to be addressed later together with the
 generic cross-entity reference mechanism sketched in `agents/plans/015`.
 

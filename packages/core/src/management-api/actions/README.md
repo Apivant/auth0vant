@@ -24,13 +24,13 @@ supporting a deploy-at-creation flag that `update` doesn't.
   2s for up to 2 minutes (`DEPLOY_RETRY_DELAY_MS`/`DEPLOY_MAX_RETRIES`) before giving up, mirroring
   `auth0-deploy-cli`'s own `ActionHandler.deployAction` wait loop.
 - **`all_changes_deployed` is also the push-side deploy trigger, same as actions-modules'
-  `all_changes_published`.** `packages/tenant-config`'s `entityRegistry.ts` calls `deploy()` on
+  `all_changes_published`.** `packages/tenant`'s `entityRegistry.ts` calls `deploy()` on
   push/import whenever a local record's `all_changes_deployed` is `true` - reusing the real,
   read-only field the API already returns rather than inventing a separate local-only flag, so a
   pulled/pushed file's shape never diverges from what a plain `pull` produces. `create-action.ts`/
   `update-action.ts` already strip it on write (it's genuinely read-only), so it's never sent back
   as a literal field - only `deploy()`'s own dedicated call acts on it. Because `update()`'s own
-  response is a pre-deploy snapshot, `packages/tenant-config/src/pushEntity.ts`'s
+  response is a pre-deploy snapshot, `packages/tenant/src/pushEntity.ts`'s
   `settleAfterPublish` re-fetches via `get()` after calling `deploy()` - success or failure - so
   what lands in local config is the real current state (`status`, `all_changes_deployed`), not a
   stale or invented one; see that file for the full reasoning, including what happens when a
@@ -54,13 +54,13 @@ supporting a deploy-at-creation flag that `update` doesn't.
   it reaches local disk, since both are tenant-specific and resolved fresh, live, right before
   every push/import instead. Resolving a module reference (including when
   `module_version_number` is omitted locally), and reconciling it after a module republish, is
-  cross-entity push-orchestration logic that belongs in `packages/tenant-config`, not here (see
+  cross-entity push-orchestration logic that belongs in `packages/tenant`, not here (see
   `../actions-modules/README.md`'s "Version reconciliation" section).
 - **`code` is a single string field here too** - unlike local config on disk (which keeps it as its
   own sidecar `.js` file next to `metadata.json`, optionally noted by a `code` property pointing at
   it - the property isn't required, since the sidecar's location is derivable on its own), this
   layer always deals in the real inline source, same as actions-modules. The sidecar-file split is
-  `packages/tenant-config`'s concern (see `localEntityFiles.ts`'s `codeField` support), not this
+  `packages/tenant`'s concern (see `localEntityFiles.ts`'s `codeField` support), not this
   layer's.
 
 ## Endpoints
@@ -76,6 +76,6 @@ supporting a deploy-at-creation flag that `update` doesn't.
 ## Not yet built
 
 Trigger bindings are partially built - see `../triggers/README.md`: it covers listing/updating a
-trigger's bindings (what `packages/tenant-config/src/reconcileTriggerBindings.ts` needs to keep a
+trigger's bindings (what `packages/tenant/src/reconcileTriggerBindings.ts` needs to keep a
 deployed action bound to its triggers on push), but not trigger metadata itself
 (`GET /actions/triggers`, the list of valid trigger types) - not needed yet.

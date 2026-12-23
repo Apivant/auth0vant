@@ -8,7 +8,7 @@ export interface ErrorPageConfig {
 }
 
 // Reads the "pages" entity's local files directly (tenants/<tenant>/pages/error-page.json +
-// optional error-page.liquid sidecar) rather than going through tenant-config's entity machinery
+// optional error-page.liquid sidecar) rather than going through tenant's entity machinery
 // - same simple, dependency-free style as readGrants.ts. Tolerant of a tenant that's never
 // pulled/pushed this entity at all.
 export function readErrorPage(tenantDir: string): ErrorPageConfig {

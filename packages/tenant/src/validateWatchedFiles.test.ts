@@ -14,7 +14,8 @@ vi.mock("./validate/utils/tenantTag.js", () => ({
 }));
 
 const { getEntityFiles, loadAndValidate } = await import("./validate/runValidate.js");
-const { loadSkipConfig, isFindingSkipped } = await import("./validate/utils/skipConfig.js");
+const { loadSkipConfig, isFindingSkipped } =
+  await import("./validate/utils/skipConfig.js");
 const { resolveConfiguredTenantTag } = await import("./validate/utils/tenantTag.js");
 
 const mockGetEntityFiles = vi.mocked(getEntityFiles);
@@ -42,7 +43,12 @@ describe("validateWatchedFiles", () => {
     mockLoadSkipConfig.mockReturnValue({} as never);
     mockResolveConfiguredTenantTag.mockReturnValue("dev");
 
-    await validateWatchedFiles("./tenants/example", "./tenants", ["clients", "grants"], null);
+    await validateWatchedFiles(
+      "./tenants/example",
+      "./tenants",
+      ["clients", "grants"],
+      null
+    );
 
     // "actions" was never watched, "grants" was watched but has no local files - only "clients"
     // gets validated.

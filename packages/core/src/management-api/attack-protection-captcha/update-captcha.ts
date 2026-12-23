@@ -10,7 +10,7 @@ export type UpdateCaptchaParams = Management.UpdateAttackProtectionCaptchaReques
 // a write-only secret on this request that the GET response never echoes back (confirmed on the
 // SDK's own types - GetAttackProtectionCaptchaResponseContent's provider objects only ever carry
 // public fields like siteKey). Merging that secret back into a pulled record before it's written
-// to disk is handled one layer up, in packages/tenant-config/src/attackProtectionEntity.ts (same
+// to disk is handled one layer up, in packages/tenant/src/attackProtectionEntity.ts (same
 // reasoning as email-provider's own write-only `credentials` - see its README) - this builder
 // stays a plain passthrough, no stripping needed.
 export function buildUpdateCaptchaRequest(

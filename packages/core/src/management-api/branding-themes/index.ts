@@ -18,7 +18,7 @@ export type BrandingTheme = Management.GetBrandingThemeResponseContent;
 
 // The branding theme is a tenant-wide singleton - at most one per tenant, discoverable only via
 // getDefault() (there's no list()). Unlike settings/branding-ulp, there genuinely are separate
-// create/update endpoints - see packages/tenant-config/src/brandingThemeEntity.ts for the
+// create/update endpoints - see packages/tenant/src/brandingThemeEntity.ts for the
 // get-or-create branching that reconciles that with a single logical "there's exactly one" record.
 export const isSingleton = true;
 

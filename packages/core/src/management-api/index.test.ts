@@ -19,7 +19,7 @@ describe("createManagementApiClient", () => {
     mockFetch.mockReset();
   });
 
-  // This is the real end-to-end path a tenant-config command goes through (bootstrapTenant builds
+  // This is the real end-to-end path a tenant command goes through (bootstrapTenant builds
   // the client with the token's real scopes) - everything else in this package's test suite
   // checks requireScopes and each namespace's defaultScopes in isolation, but this is what proves
   // the two are actually wired together, before a request ever reaches fetch().

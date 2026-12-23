@@ -8,7 +8,7 @@ See `../clients/README.md` for the full conventions every entity directory in `m
 follows. This README only covers what's specific to client grants.
 
 Named after the real API resource (`clientGrants`/`/client-grants`), not the local directory this
-project groups it under (`grants` - see `packages/tenant-config/src/entityRegistry.ts`'s own
+project groups it under (`grants` - see `packages/tenant/src/entityRegistry.ts`'s own
 `"grants"` entry) - same "allowed to differ" pattern as `custom-domains` reusing `api.customDomains`
 without renaming it, or `branding-ulp` wrapping `management-api/universal-login-template/`.
 

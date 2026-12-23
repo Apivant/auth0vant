@@ -9,20 +9,15 @@ vi.mock("../../readTenantConfig.js", () => ({
   })),
 }));
 
-vi.mock(
-  "auth0vant/packages/core/src/index.js",
-  async (importOriginal) => {
-    const actual =
-      await importOriginal<
-        typeof import("auth0vant/packages/core/src/index.js")
-      >();
-    return {
-      ...actual,
-      getClientCredentialsTokenResponse: vi.fn(),
-      createManagementApi: vi.fn(),
-    };
-  }
-);
+vi.mock("auth0vant/packages/core/src/index.js", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("auth0vant/packages/core/src/index.js")>();
+  return {
+    ...actual,
+    getClientCredentialsTokenResponse: vi.fn(),
+    createManagementApi: vi.fn(),
+  };
+});
 
 import { handleVerifyEmail } from "./handler.js";
 import {

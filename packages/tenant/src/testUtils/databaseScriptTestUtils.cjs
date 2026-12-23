@@ -2,7 +2,7 @@
 // CommonJS (not TypeScript) since a scaffolded project's
 // tenants/<tenant>/database-connections/**/*.test.js files run under Jest, not tsx - required
 // directly from the installed package, e.g.
-// require("auth0vant/packages/tenant-config/src/testUtils/databaseScriptTestUtils.cjs").
+// require("auth0vant/packages/tenant/src/testUtils/databaseScriptTestUtils.cjs").
 //
 // A custom database script has no `module.exports` - each file is a single bare
 // `function <name>(...)` that Auth0's legacy sandbox calls directly by position, with

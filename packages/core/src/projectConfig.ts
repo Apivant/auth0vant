@@ -15,7 +15,7 @@ export interface ProjectConfig {
   appLinks?: Record<string, string>;
 }
 
-// The project's own root .auth0vant.json - not a tenant's (tenant-config's own
+// The project's own root .auth0vant.json - not a tenant's (tenant's own
 // loadTenantConfigFile reads a different one, keyed by tenant/tenantsRoot, for per-tenant
 // settings like "domain"). This app runs on one local port and (optionally) one deployed URL no
 // matter which tenant happens to be selected, so those two settings live here instead.
