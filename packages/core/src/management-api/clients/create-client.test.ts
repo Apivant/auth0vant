@@ -48,4 +48,19 @@ describe("buildCreateClientRequest", () => {
       native_social_login: nativeSocialLogin,
     });
   });
+
+  it("strips client_credentials for a spa (public client) even with no explicit auth method", () => {
+    const request = buildCreateClientRequest({
+      name: "My App",
+      app_type: "spa",
+      grant_types: ["authorization_code", "refresh_token", "client_credentials"],
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    } as any);
+
+    expect(request.body).toEqual({
+      name: "My App",
+      app_type: "spa",
+      grant_types: ["authorization_code", "refresh_token"],
+    });
+  });
 });

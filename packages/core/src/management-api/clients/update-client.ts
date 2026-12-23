@@ -5,6 +5,7 @@ import { debugLog } from "../../logger.js";
 import { requireScopes } from "../requireScopes.js";
 import { stripFields } from "../stripFields.js";
 import {
+  stripClientCredentialsForPublicClients,
   stripSecretEncoded,
   stripThirdPartyUnsupportedFields,
   stripTokenVaultPrivilegedAccess,
@@ -121,6 +122,7 @@ export function buildUpdateClientRequest(
   body = stripSecretEncoded(body, "update-client");
   body = stripTokenVaultPrivilegedAccess(body, "update-client");
   body = stripThirdPartyUnsupportedFields(body, "update-client");
+  body = stripClientCredentialsForPublicClients(body, "update-client");
 
   return {
     method: "PATCH",

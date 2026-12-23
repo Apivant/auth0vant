@@ -58,7 +58,11 @@ export function stripTokenVaultPrivilegedAccess(
 // field here is dropped outright because the API won't take it at all, so there's nothing for a
 // first-party client to lose: only acts when is_first_party is explicitly false, leaving every
 // other client's own native_social_login (or whatever's added here next) untouched.
-const THIRD_PARTY_UNSUPPORTED_FIELDS = ["native_social_login", "sso"] as const;
+const THIRD_PARTY_UNSUPPORTED_FIELDS = [
+  "native_social_login",
+  "sso",
+  "async_approval_notification_channels",
+] as const;
 
 export function stripThirdPartyUnsupportedFields(
   body: Record<string, unknown>,
@@ -80,4 +84,46 @@ export function stripThirdPartyUnsupportedFields(
     result = rest;
   }
   return result;
+}
+
+// Auth0 defaults token_endpoint_auth_method to "none" for "spa"/"native" when the field is left
+// unset - mirrored here so a client that relies on that default is caught the same as one with
+// "none" written out in local config. An explicit, non-"none" value always wins over the app_type
+// default.
+const PUBLIC_APP_TYPES = new Set(["spa", "native"]);
+
+function isPublicClient(body: Record<string, unknown>): boolean {
+  if (body.token_endpoint_auth_method === "none") {
+    return true;
+  }
+  if (body.token_endpoint_auth_method !== undefined) {
+    return false;
+  }
+  return PUBLIC_APP_TYPES.has(body.app_type as string);
+}
+
+// A public client (no client secret) can't use the client_credentials grant - Auth0 rejects it
+// outright ("Application must not have Token Endpoint Authentication Method set to 'none' when
+// client_credentials grant type is enabled"). Drops just that one grant type rather than the whole
+// request, since the rest of grant_types is still valid.
+export function stripClientCredentialsForPublicClients(
+  body: Record<string, unknown>,
+  context: string
+): Record<string, unknown> {
+  if (!isPublicClient(body)) {
+    return body;
+  }
+
+  const grantTypes = body.grant_types;
+  if (!Array.isArray(grantTypes) || !grantTypes.includes("client_credentials")) {
+    return body;
+  }
+
+  logGuardrail(
+    `stripping "client_credentials" from ${context}'s grant_types - a public client (token_endpoint_auth_method: none) can't use it`
+  );
+  return {
+    ...body,
+    grant_types: grantTypes.filter((grantType) => grantType !== "client_credentials"),
+  };
 }

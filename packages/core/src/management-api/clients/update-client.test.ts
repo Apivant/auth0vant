@@ -32,4 +32,19 @@ describe("buildUpdateClientRequest", () => {
 
     expect(request.body).toEqual({ name: "My App", is_first_party: false });
   });
+
+  it("strips client_credentials when token_endpoint_auth_method is none", () => {
+    const request = buildUpdateClientRequest("abc123", {
+      name: "My App",
+      token_endpoint_auth_method: "none",
+      grant_types: ["authorization_code", "client_credentials"],
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    } as any);
+
+    expect(request.body).toEqual({
+      name: "My App",
+      token_endpoint_auth_method: "none",
+      grant_types: ["authorization_code"],
+    });
+  });
 });

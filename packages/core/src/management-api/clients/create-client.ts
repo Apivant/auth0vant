@@ -5,6 +5,7 @@ import { debugLog } from "../../logger.js";
 import { requireScopes } from "../requireScopes.js";
 import { stripFields } from "../stripFields.js";
 import {
+  stripClientCredentialsForPublicClients,
   stripSecretEncoded,
   stripThirdPartyUnsupportedFields,
   stripTokenVaultPrivilegedAccess,
@@ -71,6 +72,7 @@ export function buildCreateClientRequest(
   body = stripSecretEncoded(body, "create-client");
   body = stripTokenVaultPrivilegedAccess(body, "create-client");
   body = stripThirdPartyUnsupportedFields(body, "create-client");
+  body = stripClientCredentialsForPublicClients(body, "create-client");
 
   return {
     method: "POST",

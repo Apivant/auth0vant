@@ -38,10 +38,14 @@ Rules for a file in this directory:
   directory - it has no entity-specific knowledge and any future entity's create/update (or
   get/list - see `exportFields.ts` below) can reuse it. `sanitize.ts` in this directory holds the
   guardrails still specific to clients and shared between `create-client.ts`/`update-client.ts`:
-  `jwt_configuration.secret_encoded`, `token_vault_privileged_access`, and
+  `jwt_configuration.secret_encoded`, `token_vault_privileged_access`,
   `stripThirdPartyUnsupportedFields` (fields the API rejects outright on a third-party client -
   `is_first_party: false` - found one at a time against real deploy errors, e.g.
-  `native_social_login`, `sso`; add to its list as more turn up). Every guardrail logs what it
+  `native_social_login`, `sso`, `async_approval_notification_channels`; add to its list as more
+  turn up), and
+  `stripClientCredentialsForPublicClients` (a public client - `token_endpoint_auth_method: "none"`,
+  explicit or Auth0's own default for `spa`/`native` when left unset - can't use the
+  `client_credentials` grant; drops just that one grant type). Every guardrail logs what it
   changed, in gray, so a push is never silently rewriting a payload.
 - `exportFields.ts` is the read-path counterpart: `CLIENT_EXPORT_EXCLUDED_FIELDS` lists what a
   client get/list response has that never belongs in a local config file - a live secret
