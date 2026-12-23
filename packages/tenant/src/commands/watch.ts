@@ -5,6 +5,7 @@ import process from "node:process";
 import chalk from "chalk";
 import type { Command } from "commander";
 import {
+  formatStepDone,
   loadTenantUserSchema,
   ManagementApiError,
   PromptSession,
@@ -139,7 +140,7 @@ async function pullWatchedTargets(
 // Matches core's printStepDone/printStepInfo/printWarning styling, but routed through
 // prompts.print() so none of it ever gets interleaved with the pinned menu line below.
 function printDone(prompts: PromptSession, message: string): void {
-  prompts.print(`${chalk.green("✓")} ${message}`);
+  prompts.print(formatStepDone(message));
 }
 function printInfo(prompts: PromptSession, message: string): void {
   prompts.print(chalk.dim(message));

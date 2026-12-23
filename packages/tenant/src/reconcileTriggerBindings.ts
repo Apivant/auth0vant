@@ -1,5 +1,5 @@
 import { strict as assert } from "node:assert";
-import type { PromptSession } from "auth0vant/packages/core/src/index.js";
+import { formatStepDone, type PromptSession } from "auth0vant/packages/core/src/index.js";
 import type { Auth0ManagementApiClient } from "./entityRegistry.js";
 import { findEntityDefinition } from "./entityRegistry.js";
 import { readEntityRecord, writeEntityRecord } from "./localEntityFiles.js";
@@ -147,7 +147,7 @@ export async function reconcileActionTriggerBindings(
       trigger_id: triggerId,
       bindings: updated.map(trimBinding),
     });
-    prompts.print(`Bound "${displayName}" to trigger "${triggerId}".`);
+    prompts.print(formatStepDone(`Bound "${displayName}" to trigger "${triggerId}".`));
   }
 }
 

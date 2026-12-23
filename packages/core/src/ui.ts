@@ -18,8 +18,17 @@ export function printChecklistOverview(steps: string[]): void {
   console.log();
 }
 
+// The styled text printStepDone logs, factored out so anything that can't log straight to
+// console (a PromptSession with an active pinned menu() line - see prompts.ts's own print(),
+// and commands/watch.ts's prior local printDone, which duplicated this same chalk formatting
+// before being pointed here instead) can still show the same "successful" styling through its
+// own print() method rather than reinventing it.
+export function formatStepDone(message: string): string {
+  return `${chalk.green("✓")} ${message}`;
+}
+
 export function printStepDone(message: string): void {
-  console.log(`${chalk.green("✓")} ${message}`);
+  console.log(formatStepDone(message));
 }
 
 export function printStepInfo(message: string): void {
