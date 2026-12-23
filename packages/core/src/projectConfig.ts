@@ -11,6 +11,8 @@ export interface ProjectConfig {
   // Auth0 log events - one Slack channel for the whole running app, not per-tenant, so this lives
   // here rather than in a tenant's own (or the tenants-shared) .auth0vant.json.
   slackWebhookUrl?: string;
+  // Extra links shown on the homepage - keyed by URL, valued by display name.
+  appLinks?: Record<string, string>;
 }
 
 // The project's own root .auth0vant.json - not a tenant's (tenant-config's own
@@ -33,10 +35,17 @@ export function loadProjectConfig(projectDir: string): ProjectConfig {
     return { localAppPort: DEFAULT_LOCAL_APP_PORT };
   }
 
-  const { local_app_port, deployed_app_base_url, slack_webhook_url } = parsed as Record<
-    string,
-    unknown
-  >;
+  const { local_app_port, deployed_app_base_url, slack_webhook_url, app_links } =
+    parsed as Record<string, unknown>;
+
+  let appLinks: Record<string, string> | undefined;
+  if (typeof app_links === "object" && app_links !== null && !Array.isArray(app_links)) {
+    const entries = Object.entries(app_links as Record<string, unknown>).filter(
+      (entry): entry is [string, string] => typeof entry[1] === "string"
+    );
+    if (entries.length > 0) appLinks = Object.fromEntries(entries);
+  }
+
   return {
     localAppPort:
       typeof local_app_port === "number" ? local_app_port : DEFAULT_LOCAL_APP_PORT,
@@ -48,5 +57,6 @@ export function loadProjectConfig(projectDir: string): ProjectConfig {
       typeof slack_webhook_url === "string" && slack_webhook_url !== ""
         ? slack_webhook_url
         : undefined,
+    appLinks,
   };
 }

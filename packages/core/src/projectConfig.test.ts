@@ -91,4 +91,29 @@ describe("loadProjectConfig", () => {
 
     expect(loadProjectConfig(dir)).toEqual({ localAppPort: 3000 });
   });
+
+  it("reads app_links from the file, keyed by URL", async () => {
+    dir = await mkdtemp(join(tmpdir(), "project-config-test-"));
+    await writeFile(
+      join(dir, ".auth0vant.json"),
+      JSON.stringify({
+        app_links: {
+          "https://example.com": "Example",
+          "https://docs.example.com": "Docs",
+        },
+      })
+    );
+
+    expect(loadProjectConfig(dir).appLinks).toEqual({
+      "https://example.com": "Example",
+      "https://docs.example.com": "Docs",
+    });
+  });
+
+  it("leaves appLinks undefined when app_links is missing, empty, or not an object", async () => {
+    dir = await mkdtemp(join(tmpdir(), "project-config-test-"));
+    await writeFile(join(dir, ".auth0vant.json"), JSON.stringify({ app_links: [1, 2] }));
+
+    expect(loadProjectConfig(dir).appLinks).toBeUndefined();
+  });
 });

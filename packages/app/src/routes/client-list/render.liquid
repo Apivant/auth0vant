@@ -29,3 +29,11 @@
     {% endfor %}
   </tbody>
 </table>
+{% if appLinks.size > 0 %}
+<h2>Links</h2>
+<ul>
+  {% for link in appLinks %}
+  <li><a href="{{ link.url }}" target="_blank" rel="noopener noreferrer">{{ link.name }}</a></li>
+  {% endfor %}
+</ul>
+{% endif %}

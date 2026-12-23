@@ -70,7 +70,7 @@ interface ActiveTenant {
 
 export async function createApp() {
   const projectRoot = process.cwd();
-  const { localAppPort, deployedAppBaseUrl: deployedUrl } =
+  const { localAppPort, deployedAppBaseUrl: deployedUrl, appLinks } =
     loadProjectConfig(projectRoot);
   const baseUrl = resolveBaseUrl(process.env, localAppPort);
 
@@ -291,7 +291,7 @@ export async function createApp() {
   // Generic across every demo - no reason for a project's own serve.ts to need to customize
   // these, unlike the rest of the routes it registers itself.
   app.get("/", (_request, response) => {
-    return renderClientListPage({ response, env: process.env });
+    return renderClientListPage({ response, env: process.env, appLinks });
   });
 
   app.get("/error-page", (request, response) => {
