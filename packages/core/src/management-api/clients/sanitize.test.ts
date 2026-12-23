@@ -42,7 +42,7 @@ describe("stripTokenVaultPrivilegedAccess", () => {
 });
 
 describe("stripThirdPartyUnsupportedFields", () => {
-  it("strips native_social_login, sso, and async_approval_notification_channels from a third-party client (is_first_party: false)", () => {
+  it("strips native_social_login, sso, async_approval_notification_channels, and addons from a third-party client (is_first_party: false)", () => {
     const body = stripThirdPartyUnsupportedFields(
       {
         name: "My App",
@@ -50,6 +50,7 @@ describe("stripThirdPartyUnsupportedFields", () => {
         native_social_login: { apple: { enabled: false } },
         sso: true,
         async_approval_notification_channels: ["email"],
+        addons: { samlp: {} },
       },
       "test"
     );
@@ -64,6 +65,7 @@ describe("stripThirdPartyUnsupportedFields", () => {
       native_social_login: { apple: { enabled: false } },
       sso: true,
       async_approval_notification_channels: ["email"],
+      addons: { samlp: {} },
     };
 
     expect(stripThirdPartyUnsupportedFields(body, "test")).toEqual(body);
@@ -75,6 +77,7 @@ describe("stripThirdPartyUnsupportedFields", () => {
       native_social_login: { apple: { enabled: false } },
       sso: true,
       async_approval_notification_channels: ["email"],
+      addons: { samlp: {} },
     };
 
     expect(stripThirdPartyUnsupportedFields(body, "test")).toEqual(body);

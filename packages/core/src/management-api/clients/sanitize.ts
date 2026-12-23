@@ -62,6 +62,7 @@ const THIRD_PARTY_UNSUPPORTED_FIELDS = [
   "native_social_login",
   "sso",
   "async_approval_notification_channels",
+  "addons",
 ] as const;
 
 export function stripThirdPartyUnsupportedFields(

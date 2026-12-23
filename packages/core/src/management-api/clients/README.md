@@ -41,8 +41,8 @@ Rules for a file in this directory:
   `jwt_configuration.secret_encoded`, `token_vault_privileged_access`,
   `stripThirdPartyUnsupportedFields` (fields the API rejects outright on a third-party client -
   `is_first_party: false` - found one at a time against real deploy errors, e.g.
-  `native_social_login`, `sso`, `async_approval_notification_channels`; add to its list as more
-  turn up), and
+  `native_social_login`, `sso`, `async_approval_notification_channels`, `addons`; add to its list
+  as more turn up), and
   `stripClientCredentialsForPublicClients` (a public client - `token_endpoint_auth_method: "none"`,
   explicit or Auth0's own default for `spa`/`native` when left unset - can't use the
   `client_credentials` grant; drops just that one grant type). Every guardrail logs what it
