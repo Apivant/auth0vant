@@ -41,12 +41,13 @@ describe("stripTokenVaultPrivilegedAccess", () => {
 });
 
 describe("stripThirdPartyUnsupportedFields", () => {
-  it("strips native_social_login from a third-party client (is_first_party: false)", () => {
+  it("strips native_social_login and sso from a third-party client (is_first_party: false)", () => {
     const body = stripThirdPartyUnsupportedFields(
       {
         name: "My App",
         is_first_party: false,
         native_social_login: { apple: { enabled: false } },
+        sso: true,
       },
       "test"
     );
@@ -54,18 +55,23 @@ describe("stripThirdPartyUnsupportedFields", () => {
     expect(body).toEqual({ name: "My App", is_first_party: false });
   });
 
-  it("leaves native_social_login on a first-party client untouched", () => {
+  it("leaves native_social_login and sso on a first-party client untouched", () => {
     const body = {
       name: "My App",
       is_first_party: true,
       native_social_login: { apple: { enabled: false } },
+      sso: true,
     };
 
     expect(stripThirdPartyUnsupportedFields(body, "test")).toEqual(body);
   });
 
-  it("leaves native_social_login untouched when is_first_party isn't set", () => {
-    const body = { name: "My App", native_social_login: { apple: { enabled: false } } };
+  it("leaves native_social_login and sso untouched when is_first_party isn't set", () => {
+    const body = {
+      name: "My App",
+      native_social_login: { apple: { enabled: false } },
+      sso: true,
+    };
 
     expect(stripThirdPartyUnsupportedFields(body, "test")).toEqual(body);
   });

@@ -41,8 +41,8 @@ Rules for a file in this directory:
   `jwt_configuration.secret_encoded`, `token_vault_privileged_access`, and
   `stripThirdPartyUnsupportedFields` (fields the API rejects outright on a third-party client -
   `is_first_party: false` - found one at a time against real deploy errors, e.g.
-  `native_social_login`; add to its list as more turn up). Every guardrail logs what it changed, in
-  gray, so a push is never silently rewriting a payload.
+  `native_social_login`, `sso`; add to its list as more turn up). Every guardrail logs what it
+  changed, in gray, so a push is never silently rewriting a payload.
 - `exportFields.ts` is the read-path counterpart: `CLIENT_EXPORT_EXCLUDED_FIELDS` lists what a
   client get/list response has that never belongs in a local config file - a live secret
   (`client_secret`, `signing_keys`) or other read-only/deprecated fields Auth0 never accepts back

@@ -58,7 +58,7 @@ export function stripTokenVaultPrivilegedAccess(
 // field here is dropped outright because the API won't take it at all, so there's nothing for a
 // first-party client to lose: only acts when is_first_party is explicitly false, leaving every
 // other client's own native_social_login (or whatever's added here next) untouched.
-const THIRD_PARTY_UNSUPPORTED_FIELDS = ["native_social_login"] as const;
+const THIRD_PARTY_UNSUPPORTED_FIELDS = ["native_social_login", "sso"] as const;
 
 export function stripThirdPartyUnsupportedFields(
   body: Record<string, unknown>,
