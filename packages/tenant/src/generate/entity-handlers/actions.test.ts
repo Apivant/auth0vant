@@ -43,11 +43,31 @@ function fakeDirent(name: string): ReturnType<typeof readdirSync>[number] {
 // existing test below never has an action-modules directory in the first place (stubTemplateFiles
 // only recognizes metadata.json/code.js paths as existing), so selectActionModules short-circuits
 // before ever reaching a real confirm/select call.
-function fakePrompts(nameInput = ""): PromptSession {
+//
+// `select` is asked for the trigger first, always (matched here by `triggerLabel`'s own label
+// prefix) and, only when a template ends up getting offered for that trigger, a second time for
+// "Select an Action:" (resolved here to `templateChoice` - a template's own name, or left
+// `undefined` for "Blank (no template)"). Any other label is a bug in the test or the code under
+// test, not something this helper should silently paper over.
+function fakePrompts(
+  nameInput = "",
+  triggerLabel = "Post Login",
+  templateChoice?: string
+): PromptSession {
   return {
     text: vi.fn().mockResolvedValue(nameInput),
     confirm: vi.fn().mockResolvedValue(false),
-    select: vi.fn(),
+    select: vi.fn().mockImplementation(async (label: string, options) => {
+      if (label === "Which trigger does this action run on?") {
+        const found = (options as { label: string; value: unknown }[]).find((o) =>
+          o.label.startsWith(triggerLabel)
+        );
+        if (!found) throw new Error(`No trigger option starting with "${triggerLabel}"`);
+        return found.value;
+      }
+      if (label === "Select an Action:") return templateChoice;
+      throw new Error(`Unexpected select label: "${label}"`);
+    }),
   } as unknown as PromptSession;
 }
 
@@ -88,43 +108,64 @@ describe("writeAction / handleAction", () => {
     mockReadFileSync.mockReturnValue(JSON.stringify(templateMetadata));
   }
 
-  it("throws when metadata.json is missing from the template", async () => {
+  it("throws when metadata.json is missing from the template", () => {
     mockExistsSync.mockReturnValue(false);
 
-    await expect(
-      handleAction(
-        "/tenants/demo",
+    expect(() =>
+      writeAction(
         "/templates/Action > Post-Login > Testing",
-        fakePrompts()
+        "/tenants/demo",
+        "[Post-Login] Testing"
       )
-    ).rejects.toThrow(/No metadata\.json found/);
+    ).toThrow(/No metadata\.json found/);
   });
 
-  it("throws when code.js is missing from the template", async () => {
+  it("throws when code.js is missing from the template", () => {
     mockExistsSync.mockImplementation(
       (path) => typeof path === "string" && path.endsWith("metadata.json")
     );
 
-    await expect(
-      handleAction(
-        "/tenants/demo",
+    expect(() =>
+      writeAction(
         "/templates/Action > Post-Login > Testing",
-        fakePrompts()
+        "/tenants/demo",
+        "[Post-Login] Testing"
       )
-    ).rejects.toThrow(/No code\.js found/);
+    ).toThrow(/No code\.js found/);
   });
 
-  it("throws when the output directory already exists", async () => {
+  it("throws when the output directory already exists", () => {
     mockExistsSync.mockReturnValue(true);
-    mockReaddirSync.mockReturnValue([]);
 
-    await expect(
-      handleAction(
-        "/tenants/demo",
+    expect(() =>
+      writeAction(
         "/templates/Action > Post-Login > Testing",
-        fakePrompts()
+        "/tenants/demo",
+        "[Post-Login] Testing"
       )
-    ).rejects.toThrow(/Directory already exists/);
+    ).toThrow(/Directory already exists/);
+  });
+
+  it("asks for the trigger, then lists matching Actions (including Blank) for it", async () => {
+    stubTemplateFiles();
+    const prompts = fakePrompts("", "Post Login", "Action > Post-Login > Testing");
+
+    await handleAction(
+      "/tenants/demo",
+      "/templates",
+      ["Action > Post-Login > Testing"],
+      prompts
+    );
+
+    expect(prompts.select).toHaveBeenCalledWith(
+      "Which trigger does this action run on?",
+      expect.anything()
+    );
+    const [, actionOptions] = vi.mocked(prompts.select).mock.calls[1]!;
+    expect(actionOptions).toEqual([
+      { label: "Blank (no template)", value: undefined },
+      { label: "Testing", value: "Action > Post-Login > Testing" },
+    ]);
   });
 
   it("defaults the name to the derived [trigger] subname when no input given", async () => {
@@ -132,8 +173,9 @@ describe("writeAction / handleAction", () => {
 
     await handleAction(
       "/tenants/demo",
-      "/templates/Action > Post-Login > Testing",
-      fakePrompts()
+      "/templates",
+      ["Action > Post-Login > Testing"],
+      fakePrompts("", "Post Login", "Action > Post-Login > Testing")
     );
 
     const [outputPath] = mockWriteFileSync.mock.calls[0]!;
@@ -145,8 +187,9 @@ describe("writeAction / handleAction", () => {
 
     const created = await handleAction(
       "/tenants/demo",
-      "/templates/Action > Post-Login > Testing",
-      fakePrompts("My Custom Action")
+      "/templates",
+      ["Action > Post-Login > Testing"],
+      fakePrompts("My Custom Action", "Post Login", "Action > Post-Login > Testing")
     );
 
     expect(created).toEqual([
@@ -162,8 +205,9 @@ describe("writeAction / handleAction", () => {
 
     await handleAction(
       "/tenants/demo",
-      "/templates/Action > Post-Login > Testing",
-      fakePrompts("My Custom Action")
+      "/templates",
+      ["Action > Post-Login > Testing"],
+      fakePrompts("My Custom Action", "Post Login", "Action > Post-Login > Testing")
     );
 
     const [outputPath, contents] = mockWriteFileSync.mock.calls[0]!;
@@ -177,10 +221,29 @@ describe("writeAction / handleAction", () => {
     await expect(
       handleAction(
         "/tenants/demo",
-        "/templates/Action > Post-Login > Testing",
-        fakePrompts("bad/name")
+        "/templates",
+        ["Action > Post-Login > Testing"],
+        fakePrompts("bad/name", "Post Login", "Action > Post-Login > Testing")
       )
     ).rejects.toThrow(/Invalid name for a filename/);
+  });
+
+  it("picking Blank for a trigger that also has templates still goes template-free", async () => {
+    stubTemplateFiles();
+
+    await handleAction(
+      "/tenants/demo",
+      "/templates",
+      ["Action > Post-Login > Testing"],
+      fakePrompts("My Blank Action", "Post Login", undefined)
+    );
+
+    const [metadataPath, contents] = mockWriteFileSync.mock.calls[0]!;
+    expect(metadataPath).toBe("/tenants/demo/actions/My Blank Action/metadata.json");
+    expect(JSON.parse(contents as string)).toEqual({
+      name: "My Blank Action",
+      supported_triggers: [{ id: "post-login", version: "v3" }],
+    });
   });
 
   it("strips the template's own name/code/id and never adds a code property of its own", () => {
@@ -262,29 +325,17 @@ describe("writeAction / handleAction", () => {
   });
 
   describe("with no template (blank)", () => {
-    // select is only ever asked for the trigger in this path (no action-modules directory exists
-    // in these tests, so selectActionModules never reaches its own select/confirm calls) - text
-    // is only ever asked for the name, and always comes after the trigger (see handleAction).
-    function fakeBlankPrompts(nameInput: string, triggerLabel: string): PromptSession {
-      return {
-        text: vi.fn().mockResolvedValue(nameInput),
-        confirm: vi.fn().mockResolvedValue(false),
-        select: vi.fn().mockImplementation(async (_label: string, options) => {
-          const found = (options as { label: string; value: unknown }[]).find((o) =>
-            o.label.startsWith(triggerLabel)
-          );
-          if (!found)
-            throw new Error(`No trigger option starting with "${triggerLabel}"`);
-          return found.value;
-        }),
-      } as unknown as PromptSession;
-    }
+    // No templatesDir at all (undefined) - selectActionTemplate short-circuits before ever
+    // offering "Select an Action:", so `select` is only ever asked for the trigger in this path
+    // (no action-modules directory exists in these tests either, so selectActionModules never
+    // reaches its own select/confirm calls) - `text` is only ever asked for the name, and always
+    // comes after the trigger (see handleAction).
 
     it("asks for the trigger before the name, and suggests a name built from it", async () => {
       mockExistsSync.mockReturnValue(false);
-      const prompts = fakeBlankPrompts("", "Post Login");
+      const prompts = fakePrompts("", "Post Login");
 
-      await handleAction("/tenants/demo", undefined, prompts);
+      await handleAction("/tenants/demo", undefined, [], prompts);
 
       expect(prompts.select).toHaveBeenCalledWith(
         "Which trigger does this action run on?",
@@ -302,7 +353,7 @@ describe("writeAction / handleAction", () => {
     it("uses the suggested [Trigger] [00] Testing name when none is typed", async () => {
       mockExistsSync.mockReturnValue(false);
 
-      await handleAction("/tenants/demo", undefined, fakeBlankPrompts("", "Post Login"));
+      await handleAction("/tenants/demo", undefined, [], fakePrompts("", "Post Login"));
 
       const [metadataPath, contents] = mockWriteFileSync.mock.calls[0]!;
       expect(metadataPath).toBe(
@@ -317,7 +368,8 @@ describe("writeAction / handleAction", () => {
       await handleAction(
         "/tenants/demo",
         undefined,
-        fakeBlankPrompts("My Blank Action", "Post Login")
+        [],
+        fakePrompts("My Blank Action", "Post Login")
       );
 
       const [metadataPath, contents] = mockWriteFileSync.mock.calls[0]!;
@@ -338,7 +390,8 @@ describe("writeAction / handleAction", () => {
       await handleAction(
         "/tenants/demo",
         undefined,
-        fakeBlankPrompts("Token Exchange Action", "Custom Token Exchange")
+        [],
+        fakePrompts("Token Exchange Action", "Custom Token Exchange")
       );
 
       const [, code] = mockWriteFileSync.mock.calls[1]!;
@@ -347,17 +400,51 @@ describe("writeAction / handleAction", () => {
       );
     });
 
-    it("throws when the output directory already exists", async () => {
-      mockExistsSync.mockReturnValue(true);
-      mockReaddirSync.mockReturnValue([]);
+    it("re-prompts for a new name when the chosen one already has an action directory", async () => {
+      mockExistsSync.mockImplementation(
+        (path) => typeof path === "string" && path.endsWith("actions/Taken Name")
+      );
+      const prompts = {
+        text: vi
+          .fn()
+          .mockResolvedValueOnce("Taken Name")
+          .mockResolvedValueOnce("Free Name"),
+        confirm: vi.fn().mockResolvedValue(false),
+        select: vi.fn().mockImplementation(async (label: string, options) => {
+          if (label !== "Which trigger does this action run on?")
+            throw new Error(`Unexpected select label: "${label}"`);
+          const found = (options as { label: string; value: unknown }[]).find((o) =>
+            o.label.startsWith("Post Login")
+          );
+          if (!found) throw new Error('No trigger option starting with "Post Login"');
+          return found.value;
+        }),
+      } as unknown as PromptSession;
 
-      await expect(
-        handleAction(
-          "/tenants/demo",
-          undefined,
-          fakeBlankPrompts("My Action", "Post Login")
-        )
-      ).rejects.toThrow(/Directory already exists/);
+      await handleAction("/tenants/demo", undefined, [], prompts);
+
+      expect(prompts.text).toHaveBeenCalledTimes(2);
+      const [metadataPath] = mockWriteFileSync.mock.calls[0]!;
+      expect(metadataPath).toBe("/tenants/demo/actions/Free Name/metadata.json");
+    });
+
+    it("skips the template picker and goes straight to blank with --blank, even with matching templates", async () => {
+      stubTemplateFiles();
+      const prompts = fakePrompts("", "Post Login");
+
+      await handleAction(
+        "/tenants/demo",
+        "/templates",
+        ["Action > Post-Login > Testing"],
+        prompts,
+        true
+      );
+
+      expect(prompts.select).toHaveBeenCalledTimes(1);
+      const [metadataPath] = mockWriteFileSync.mock.calls[0]!;
+      expect(metadataPath).toBe(
+        "/tenants/demo/actions/[Post Login] [00] Testing/metadata.json"
+      );
     });
   });
 });

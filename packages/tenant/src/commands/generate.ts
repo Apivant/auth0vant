@@ -226,14 +226,16 @@ export async function runGenerate(
     );
     created = await handleActionModule(tenantDir, templateDir, prompts);
   } else if (type === "Action") {
-    const templateDir = await selectTemplateOrBlank(
-      prompts,
+    const actionTemplateNames = templateNames.filter(
+      (name) => name.split(" > ")[0] === "Action"
+    );
+    created = await handleAction(
+      tenantDir,
       templatesDir,
-      templateNames,
-      type,
+      actionTemplateNames,
+      prompts,
       options.blank
     );
-    created = await handleAction(tenantDir, templateDir, prompts);
   } else {
     assert(templatesDir, `No templates directory found - "${type}" requires one.`);
     const selected = await prompts.select(

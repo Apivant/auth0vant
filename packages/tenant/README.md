@@ -565,11 +565,19 @@ clearly, telling you to generate or pull one first.
 
 `API`/`Grant`/`Action Module`/`Action` each offer a "Blank" choice alongside any real templates
 found for that type - see `docs/commands/generate.md` for what each one prompts for, and why
-`Client` is excluded. The `Action` blank path's trigger list reuses the exact same id/version table
-documented under the Action smoke-test section above (`post-login`/`v3`, etc.) rather than a second
-copy that could drift from it - the name prompt's suggested default (`[<Trigger Name>] [00]
+`Client` is excluded. `Action` always asks for the trigger first, which then narrows the Actions
+offered to just that trigger (including "Blank"). The trigger list itself
+(`BLANK_ACTION_TRIGGERS` in `generate/entity-handlers/actions.ts`) extends the id/version table
+documented under the Action smoke-test section above with 4 more triggers
+(`password-hash-migration`, `login-post-identifier`, `signup-post-identifier`,
+`post-credential-validation`) needed to keep every real `auth0-templates` Action template reachable
+through the picker - **none of those 4 are confirmed to have a working `@auth0/actions` smoke test
+the way the rest of the table's entries are**, so a blank action scaffolded on one of them may not
+have a smoke test available yet. The name prompt's suggested default (`[<Trigger Name>] [00]
 Testing`) uses the same `[Trigger] Subname` shape `deriveActionName` already gives a
 template-derived action, so a trigger stays legible from an action's local name alone either way.
+Entering a name that already has an `actions/<name>` directory locally re-prompts immediately for a
+different one, rather than failing after the trigger/template/modules questions that came before it.
 The blank action's no-op `code.js` stub's handler function name (`onExecute<PascalCase(id)>`) was
 confirmed against every real template in `auth0-templates` that has one, not assumed.
 

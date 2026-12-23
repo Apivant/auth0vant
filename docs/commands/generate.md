@@ -38,9 +38,10 @@ templates found for that type (or skip straight to blank when none exist):
 - **Grant blank** - prompts for the target API (a local file by name, or a free-text audience) and
   which local client the grant applies to.
 - **Action Module blank** - writes just a name and an empty `code.js` stub.
-- **Action blank** - asks for the trigger type first, then the name (suggesting a default name
-  built from the trigger, e.g. `[Post Login] [00] Testing`), and writes a no-op `code.js` stub with
-  the trigger's real handler function name.
+- **Action** - always asks for the trigger first, then lists the Actions available for that
+  trigger (including a "Blank" choice). Choosing blank asks for the name next (suggesting a
+  default name built from the trigger, e.g. `[Post Login] [00] Testing`), and writes a no-op
+  `code.js` stub with the trigger's real handler function name.
 
 `Client` is deliberately excluded from the blank path - a blank client needs app-type-specific
 fields too complex to scaffold generically.

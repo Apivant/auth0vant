@@ -8,21 +8,31 @@ import {
   writeFileSync,
 } from "node:fs";
 import { basename, join } from "node:path";
-import type { PromptSession } from "auth0vant/packages/core/src/index.js";
+import type { PromptSession, SelectOption } from "auth0vant/packages/core/src/index.js";
 import { findEntityDefinition } from "../../entityRegistry.js";
 import { selectMultiple } from "../../selectMultiple.js";
 import type { CreatedRecord } from "../offerToImportCreated.js";
+import chalk from "chalk";
 
 function isValidFilename(name: string): boolean {
   if (!name) return false;
   return !/[/\\:*?"<>|]/.test(name);
 }
 
-// The trigger/version pairs this project's own Action smoke-test harness documents support for
-// (packages/tenant/README.md's own table, @auth0/actions' test subpaths) - the canonical,
-// versioned list to offer when generating a blank Action with no template to read
-// supported_triggers from.
-const BLANK_ACTION_TRIGGERS = [
+// The full `ActionTriggerTypeEnum` (tools/openapi/reference/actions.md's own "Enums" section),
+// each paired with its real version. This is both the trigger picker's own list (asked up front
+// for every Action, template or blank - see handleAction) and the canonical source for a blank
+// Action's supported_triggers, since there's no template metadata.json to read it from in that
+// case. The first 11 entries (post-login through event-stream) are also the ones
+// packages/tenant/README.md's own Action smoke-test table confirms a @auth0/actions test subpath
+// for - every blank Action scaffolded on one of those has a working smoke test available.
+// password-hash-migration/login-post-identifier/signup-post-identifier's versions are confirmed
+// against real templates in auth0-templates (see getActionTemplatesForTrigger's own metadata.json
+// reads), and post-credential-validation's isn't confirmed anywhere yet (no template, no smoke
+// test) - all 4 were added so those templates stay reachable through the trigger picker below, but
+// none are confirmed to have @auth0/actions smoke-test support - verify and update the README's
+// table (and this comment) if/when that's checked.
+export const BLANK_ACTION_TRIGGERS = [
   { id: "post-login", version: "v3" },
   { id: "post-user-registration", version: "v2" },
   { id: "pre-user-registration", version: "v2" },
@@ -34,6 +44,10 @@ const BLANK_ACTION_TRIGGERS = [
   { id: "custom-token-exchange", version: "v1" },
   { id: "credentials-exchange", version: "v2" },
   { id: "event-stream", version: "v1" },
+  { id: "password-hash-migration", version: "v1" },
+  { id: "login-post-identifier", version: "v1" },
+  { id: "signup-post-identifier", version: "v1" },
+  { id: "post-credential-validation", version: "v1" },
 ] as const;
 
 // kebab-case -> "Title Case With Spaces", e.g. "post-login" -> "Post Login" - shared by the
@@ -186,17 +200,17 @@ export function writeAction(
     );
   }
 
-  console.log(`Created: ${outputJsonPath}`);
-  console.log(`Created: ${outputCodePath}`);
+  console.log(chalk.green("Created:") + outputJsonPath);
+  console.log(chalk.green("Created:") + outputCodePath);
 }
 
-// Offers the known trigger/version pairs (BLANK_ACTION_TRIGGERS) for a blank Action - there's no
-// template metadata.json to read supported_triggers from, so this is the only way a blank
-// Action's create payload is ever valid. Asked before the name prompt (see handleAction) so the
-// name's own default can be built from it - deriveActionName's own "[Trigger] Subname" convention
-// exists specifically to make an action's trigger legible from its local name alone, so a blank
-// action should start from the same convention rather than an unrelated generic default.
-async function selectBlankActionTrigger(
+// Asked first, for every Action regardless of whether a template ends up getting picked (see
+// handleAction) - narrows the template list below to that trigger alone, and supplies
+// supported_triggers directly for the blank path, where there's no template metadata.json to read
+// it from. Also feeds the name prompt's own default - deriveActionName's own "[Trigger] Subname"
+// convention exists specifically to make an action's trigger legible from its local name alone, so
+// a blank action should start from the same convention rather than an unrelated generic default.
+async function selectActionTrigger(
   prompts: PromptSession
 ): Promise<{ id: string; version: string }> {
   return prompts.select(
@@ -208,6 +222,60 @@ async function selectBlankActionTrigger(
   );
 }
 
+// Every "Action" template whose own metadata.json declares the chosen trigger - matched by the
+// real supported_triggers id, not the template directory's own trigger-label segment (that's
+// free-text chosen by whoever authored the template, e.g. "Token Exchange" for the
+// custom-token-exchange trigger, "Event" for event-stream - not reliable to string-match against).
+function getActionTemplatesForTrigger(
+  templatesDir: string,
+  actionTemplateNames: string[],
+  triggerId: string
+): SelectOption<string>[] {
+  return actionTemplateNames
+    .filter((name) => {
+      try {
+        const metadataPath = join(templatesDir, name, "metadata.json");
+        const metadata = JSON.parse(readFileSync(metadataPath, "utf-8")) as {
+          supported_triggers?: { id?: string }[];
+        };
+        return metadata.supported_triggers?.some((t) => t.id === triggerId) ?? false;
+      } catch {
+        return false;
+      }
+    })
+    .map((name) => {
+      const subname = name.split(" > ").slice(2).join(" > ");
+      return { label: subname || name, value: name };
+    });
+}
+
+// Offers "Blank" alongside any real templates for the chosen trigger - mirrors generate.ts's own
+// selectTemplateOrBlank, just filtered to one trigger instead of one entity type. No prompt at all
+// when nothing matches this trigger (nothing to choose between, just go blank) or when forceBlank
+// (--blank) already settled it without even checking for templates.
+async function selectActionTemplate(
+  prompts: PromptSession,
+  templatesDir: string | undefined,
+  actionTemplateNames: string[],
+  triggerId: string,
+  forceBlank: boolean
+): Promise<string | undefined> {
+  if (forceBlank || !templatesDir) return undefined;
+
+  const options = getActionTemplatesForTrigger(
+    templatesDir,
+    actionTemplateNames,
+    triggerId
+  );
+  if (options.length === 0) return undefined;
+
+  const choice = await prompts.select<string | undefined>("Select an Action:", [
+    { label: "Blank (no template)", value: undefined },
+    ...options,
+  ]);
+  return choice ? join(templatesDir, choice) : undefined;
+}
+
 // "[00]"/"Testing" are deliberately generic placeholders, not derived from anything - there's no
 // template subname to borrow the way deriveActionName's own template-driven default has, so this
 // is just an easy-to-rename starting point following the same "[Trigger] Subname" shape.
@@ -215,23 +283,50 @@ function buildBlankActionDefaultName(trigger: { id: string }): string {
   return `[${triggerDisplayName(trigger.id)}] [00] Testing`;
 }
 
+// Re-prompts immediately on a name that already has an actions/<name> directory, rather than
+// letting writeAction's own existsSync assert blow up the whole flow at the very end - after the
+// trigger, template, and modules have all already been decided.
+async function promptForActionName(
+  tenantDir: string,
+  defaultName: string,
+  prompts: PromptSession
+): Promise<string> {
+  for (;;) {
+    const nameInput = await prompts.text(`Action name (default: ${defaultName})`);
+    const name = nameInput || defaultName;
+    assert(name, "An action name is required.");
+    assert(isValidFilename(name), `Invalid name for a filename: "${name}"`);
+
+    if (!existsSync(join(tenantDir, "actions", name))) return name;
+    console.log(
+      chalk.red(`An action named "${name}" already exists - choose another name.`)
+    );
+  }
+}
+
 export async function handleAction(
   tenantDir: string,
-  templateDir: string | undefined,
-  prompts: PromptSession
+  templatesDir: string | undefined,
+  actionTemplateNames: string[],
+  prompts: PromptSession,
+  forceBlank = false
 ): Promise<CreatedRecord[]> {
-  // Blank mode asks for the trigger first, so the name prompt's own default can be built from it
-  // (see buildBlankActionDefaultName) - the template path still derives its default from the
-  // template directory name instead, so it has no need to ask anything before the name prompt.
-  const trigger = templateDir ? undefined : await selectBlankActionTrigger(prompts);
+  // Trigger is asked first, always - it narrows the template list to just this trigger (see
+  // selectActionTemplate) and, on the blank path, supplies supported_triggers directly since
+  // there's no template metadata.json to read it from.
+  const trigger = await selectActionTrigger(prompts);
+  const templateDir = await selectActionTemplate(
+    prompts,
+    templatesDir,
+    actionTemplateNames,
+    trigger.id,
+    forceBlank
+  );
 
   const defaultName = templateDir
     ? deriveActionName(templateDir)
-    : buildBlankActionDefaultName(trigger!);
-  const nameInput = await prompts.text(`Action name (default: ${defaultName})`);
-  const name = nameInput || defaultName;
-  assert(name, "An action name is required.");
-  assert(isValidFilename(name), `Invalid name for a filename: "${name}"`);
+    : buildBlankActionDefaultName(trigger);
+  const name = await promptForActionName(tenantDir, defaultName, prompts);
 
   const modules = await selectActionModules(tenantDir, prompts);
 
