@@ -60,26 +60,46 @@ function fileLabel(entity: EntityDefinition, baseFileName: string): string {
     : `${entity.name}/${baseFileName}.json`;
 }
 
-// Every local "actions" file, minus the ones describeActionReference says are still referenced by
-// another entity (an event stream's own destination, or a token-exchange-profiles file's own
-// `action`) - deleting one of those directly 409s ("bound to a trigger"), so they're hidden from
-// this picker entirely, each with its own reason, rather than offered and left to fail (confirmed
-// with the user 2026-12-23). deleteEntity.ts's own assertActionNotReferenced still backstops
-// --file/the orphan sweep for the same reason, since this filtering only ever covers the
-// interactive picker here. A no-op, returning every file name unchanged, for every other entity.
+// Why a local record shouldn't be offered in the "file" picker at all, entity-specific:
+// - "actions": describeActionReference (deleteEntity.ts) - still referenced by an event stream's
+//   own destination or a token-exchange-profiles file's own `action`, either of which would 409 or
+//   leave a dead reference if deleted directly.
+// - "resource-servers": a built-in system API (`is_system: true` - the Auth0 Management API, the
+//   Auth0 My Account API, or any other Auth0-provisioned one). The Management API itself already
+//   refuses to delete one of these regardless of local config, with its own clear error
+//   (management-api/resource-servers/index.ts's own delete()) - so unlike actions, there's no
+//   separate assert backstop needed in deleteEntity.ts for --file/the orphan sweep; this hiding is
+//   purely about not offering a choice that's guaranteed to fail.
+// undefined for every other entity, or a record with no reason to hide.
+async function describeHiddenFromPickerReason(
+  tenantDir: string,
+  entity: EntityDefinition,
+  record: Record<string, unknown>
+): Promise<string | undefined> {
+  if (entity.name === "actions") return describeActionReference(tenantDir, record);
+  if (entity.name === "resource-servers" && record.is_system === true) {
+    return "a built-in system API - the Management API refuses to delete this one";
+  }
+  return undefined;
+}
+
+// Every local file for an entity whose records can be hidden from this picker (see
+// describeHiddenFromPickerReason) - each hidden one named along with its own reason, rather than
+// offered and left to fail (confirmed with the user 2026-12-23 for actions, extended the same day
+// to system APIs). A no-op, returning every file name unchanged, for every other entity.
 async function visibleFileNames(
   tenantDir: string,
   entity: EntityDefinition,
   prompts: PromptSession
 ): Promise<string[]> {
   const fileNames = await localFileNames(tenantDir, entity);
-  if (entity.name !== "actions") return fileNames;
+  if (entity.name !== "actions" && entity.name !== "resource-servers") return fileNames;
 
   const visible: string[] = [];
   const hidden: { baseFileName: string; reason: string }[] = [];
   for (const baseFileName of fileNames) {
     const record = await readEntityRecord(tenantDir, entity, baseFileName);
-    const reason = await describeActionReference(tenantDir, record);
+    const reason = await describeHiddenFromPickerReason(tenantDir, entity, record);
     if (reason) {
       hidden.push({ baseFileName, reason });
     } else {
@@ -88,9 +108,11 @@ async function visibleFileNames(
   }
 
   if (hidden.length > 0) {
-    printStepInfo(
-      `${hidden.length} action${hidden.length === 1 ? "" : "s"} hidden - still referenced:`
-    );
+    // entity.name itself is already the right plural for "actions" but not for "resource-servers"
+    // (singular "API", not "resource-server") - a small, hardcoded label rather than a generic
+    // pluralization helper, since only these two entities are ever hidden this way.
+    const label = entity.name === "actions" ? "action" : "API";
+    printStepInfo(`${hidden.length} ${label}${hidden.length === 1 ? "" : "s"} hidden:`);
     for (const { baseFileName, reason } of hidden) {
       prompts.print(chalk.gray(`  - ${baseFileName}: ${reason}`));
     }
@@ -359,9 +381,19 @@ async function promptAndDelete(
   // mfa, branding, triggers, prompts-text) - has no file worth offering here: its local file is
   // just a snapshot the next pull regenerates unchanged, so "deleting" it isn't a real action
   // (confirmed with the user, 2026-12-16). See deleteEntity.ts's own canDeleteEntity.
-  const deletableLocalNames = localNames
+  const deletableEntities = localNames
     .map((name) => requireEntity(name))
     .filter(canDeleteEntity);
+  // localEntityNames only checks that the entity's own directory exists, not that it actually
+  // holds any files - an entity whose last local record was since deleted (or that just has a
+  // stray empty directory) would otherwise still show up here, only to dead-end in the assert
+  // below once picked (confirmed with the user 2026-12-23: hide it from this menu instead).
+  const deletableLocalNames: EntityDefinition[] = [];
+  for (const entity of deletableEntities) {
+    if ((await localFileNames(tenantDir, entity)).length > 0) {
+      deletableLocalNames.push(entity);
+    }
+  }
   assert(
     deletableLocalNames.length > 0,
     "No local entities exist yet that can actually be deleted."

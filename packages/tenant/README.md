@@ -506,9 +506,15 @@ event streams - see that generate handler's own comment - so this is a hard bloc
 user to clear the reference by hand), since `EXCLUDED_TRIGGER_IDS` skips the generic per-action
 unbind for `custom-token-exchange` for the exact same reason it does for `event-stream`.
 `assertActionNotReferenced` (deleteEntity.ts) uses it as a backstop for `--file`/the orphan-scan
-modes; `delete`'s own `actions` file picker (`commands/delete.ts`'s `visibleFileNames`) uses it to
-hide every referenced action from its list up front, each with its own reason, rather than offer
-one that would just 409 or assert - see `docs/commands/delete.md`. `validate` already
+modes; `delete`'s own `actions` file picker (`commands/delete.ts`'s `visibleFileNames`, by way of
+its own `describeHiddenFromPickerReason`) uses it to hide every referenced action from its list up
+front, each with its own reason, rather than offer one that would just 409 or assert. That same
+picker-hiding generalizes to `resource-servers` too (confirmed with the user 2026-12-23, same shape
+of request as the Actions case): an `is_system` record (see that entity's own paragraph below) can
+never actually be deleted - the Management API itself refuses it with a clear error, no 409
+involved - so `describeHiddenFromPickerReason` hides these from the picker the same way, with no
+extra assert needed in deleteEntity.ts, since the live API's own refusal is already a clear enough
+backstop for `--file`/the orphan-scan modes. See `docs/commands/delete.md`. `validate` already
 had real checks wired up for this entity before this project's own pull/push system existed (a
 legacy, `auth0-deploy-cli`-shape-compatible handler) - unlike `email-templates`' own mismatched
 legacy directory, this one already reads the same `event-streams/<name>.json` shape either way, so

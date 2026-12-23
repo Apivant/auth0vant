@@ -23,7 +23,10 @@ demo delete --tenant my-tenant --file "tenants/my-tenant/clients/My App.json"
 With no mode flag, you're prompted to choose, same shape as `push`/`pull`'s own fallback. Every
 mode confirms before deleting (listing exactly what it's about to remove), unless `--yes` is
 passed - including which specific record to delete, even when there's only one candidate to choose
-from; it's never skipped automatically.
+from; it's never skipped automatically. The "a specific entity" mode's own "Which entity type?"
+step only lists entity types that actually have at least one local file right now - an entity type
+whose directory exists but is empty (its last record was since deleted by hand, say) is left off
+rather than offered and left to dead-end once picked.
 
 ## Deleting an Action
 
@@ -56,6 +59,15 @@ unbound from the `event-stream` trigger first, then removed entirely (its own lo
 one still represents it locally). This is called out explicitly in the confirmation prompt before
 anything happens, naming the Action that'll also go. A webhook/EventBridge destination deletes the
 event stream alone, same as before.
+
+## Deleting an API
+
+A built-in system API (`is_system: true` - the Auth0 Management API, the Auth0 My Account API, or
+any other Auth0-provisioned one) can never actually be deleted - the Management API itself refuses,
+regardless of local config. The interactive `--file` picker hides every one of these from the
+`resource-servers` list entirely, the same way it hides a still-referenced Action. `--file <path>`/
+the orphan-scan modes still refuse one of these directly too, with the Management API's own clear
+error naming it as a built-in API.
 
 ## What "can actually be deleted" excludes
 

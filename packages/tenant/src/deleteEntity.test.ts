@@ -714,7 +714,7 @@ describe("event-streams delete guard and cascade", () => {
 
     await expect(
       deleteSingleFile(fakeApi, dir, actionsEntity, "My Action")
-    ).rejects.toThrow(/destination for event stream "My Stream"/);
+    ).rejects.toThrow(/referenced by event stream "My Stream"/);
   });
 
   it("deleteSingleFile allows deleting an action no event stream references", async () => {
@@ -754,7 +754,7 @@ describe("event-streams delete guard and cascade", () => {
           record: { id: "act_123", name: "My Action" },
         },
       ])
-    ).rejects.toThrow(/destination for event stream "My Stream"/);
+    ).rejects.toThrow(/referenced by event stream "My Stream"/);
   });
 
   it("doesn't check event-streams at all for a different entity type", async () => {
@@ -901,7 +901,7 @@ describe("token-exchange-profiles delete guard", () => {
       name: "My TX Action",
     });
 
-    expect(reason).toMatch(/token-exchange-profiles\/My Profile\.json/);
+    expect(reason).toMatch(/referenced by token exchange "My Profile"/);
   });
 
   it("describeActionReference is undefined for an action no profile references", async () => {
@@ -935,7 +935,7 @@ describe("token-exchange-profiles delete guard", () => {
 
     await expect(
       deleteSingleFile(fakeApi, dir, actionsEntity, "My TX Action")
-    ).rejects.toThrow(/token-exchange-profiles\/My Profile\.json/);
+    ).rejects.toThrow(/referenced by token exchange "My Profile"/);
   });
 
   it("deleteRemoteRecords refuses an orphaned action a token exchange profile still references", async () => {
@@ -954,6 +954,6 @@ describe("token-exchange-profiles delete guard", () => {
           record: { id: "act_123", name: "My TX Action" },
         },
       ])
-    ).rejects.toThrow(/token-exchange-profiles\/My Profile\.json/);
+    ).rejects.toThrow(/referenced by token exchange "My Profile"/);
   });
 });
