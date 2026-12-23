@@ -79,4 +79,17 @@ describe("applyAppUrlsFix", () => {
     expect(changed).toBe(false);
     expect(updated).toEqual(client);
   });
+
+  it("leaves a client without a client_id untouched and unchanged", () => {
+    const { client_id: _client_id, ...clientWithoutId } = clientFixture;
+
+    const { updated, changed } = applyAppUrlsFix(
+      clientWithoutId as Auth0Client,
+      "http://localhost:3000",
+      "https://my-demo.onrender.com"
+    );
+
+    expect(changed).toBe(false);
+    expect(updated).toEqual(clientWithoutId);
+  });
 });

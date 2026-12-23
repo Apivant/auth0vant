@@ -71,6 +71,16 @@ describe("applyAppUrlsToClient", () => {
 
     expect(updated).toEqual(nonInteractiveClient);
   });
+
+  it("leaves a client without a client_id untouched", () => {
+    const { client_id: _client_id, ...clientWithoutId } = clientFixture;
+    const updated = applyAppUrlsToClient(
+      clientWithoutId as Auth0Client,
+      "http://localhost:3000"
+    );
+
+    expect(updated).toEqual(clientWithoutId);
+  });
 });
 
 describe("missingAppUrls", () => {
@@ -128,5 +138,13 @@ describe("missingAppUrls", () => {
     };
 
     expect(missingAppUrls(client, "http://localhost:3000")).toEqual([]);
+  });
+
+  it("reports nothing for a client without a client_id", () => {
+    const { client_id: _client_id, ...clientWithoutId } = clientFixture;
+
+    expect(
+      missingAppUrls(clientWithoutId as Auth0Client, "http://localhost:3000")
+    ).toEqual([]);
   });
 });

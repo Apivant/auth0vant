@@ -62,6 +62,14 @@ async function runAppUrlsFix(
       clients,
       baseFileName
     )) as Auth0Client;
+
+    if (!client.client_id) {
+      printStepInfo(
+        `Skipping (no client_id yet - not pushed): clients/${baseFileName}.json`
+      );
+      continue;
+    }
+
     const { updated, changed } = applyAppUrlsFix(client, baseUrl, deployedAppBaseUrl);
 
     if (!changed) {

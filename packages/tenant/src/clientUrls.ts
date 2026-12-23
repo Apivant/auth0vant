@@ -35,6 +35,9 @@ export function missingAppUrls(client: Auth0Client, baseUrl: string): string[] {
   if (client.app_type === "non_interactive") {
     return [];
   }
+  if (!client.client_id) {
+    return [];
+  }
 
   const appUrls = buildAppUrls(baseUrl, client.client_id);
   const missing: string[] = [];
@@ -61,6 +64,9 @@ export function missingAppUrls(client: Auth0Client, baseUrl: string): string[] {
 // missingAppUrls.
 export function applyAppUrlsToClient(client: Auth0Client, baseUrl: string): Auth0Client {
   if (client.app_type === "non_interactive") {
+    return client;
+  }
+  if (!client.client_id) {
     return client;
   }
   return ensureUrls(client, buildAppUrls(baseUrl, client.client_id));
