@@ -7,6 +7,7 @@ import type { Auth0ManagementApiClient } from "./entityRegistry.js";
 import { findEntityDefinition } from "./entityRegistry.js";
 import { readEntityRecord, writeEntityRecord } from "./localEntityFiles.js";
 import {
+  confirmActionDeployment,
   reconcileActionTriggerBindings,
   unbindActionFromTriggers,
 } from "./reconcileTriggerBindings.js";
@@ -74,6 +75,97 @@ async function writeAction(
 ): Promise<void> {
   await writeEntityRecord(dir, actionsEntity, { code: "// noop", ...record }, name);
 }
+
+describe("confirmActionDeployment", () => {
+  let dir: string;
+
+  afterEach(async () => {
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  it("does nothing, and asks nothing, when skipConfirm is true", async () => {
+    dir = await mkdtemp(join(tmpdir(), "reconcile-trigger-test-"));
+    await writeAction(dir, "My Action", {
+      name: "My Action",
+      supported_triggers: [{ id: "post-login" }],
+    });
+
+    const { prompts, confirm } = fakePrompts(true);
+
+    await confirmActionDeployment(dir, prompts, "My Action", true);
+
+    expect(confirm).not.toHaveBeenCalled();
+    const record = await readEntityRecord(dir, actionsEntity, "My Action");
+    expect(record.all_changes_deployed).toBeUndefined();
+  });
+
+  it("asks by the action's display name, and writes all_changes_deployed: true when confirmed", async () => {
+    dir = await mkdtemp(join(tmpdir(), "reconcile-trigger-test-"));
+    await writeAction(dir, "My Action", {
+      name: "My Action",
+      supported_triggers: [{ id: "post-login" }],
+    });
+
+    const { prompts, confirm } = fakePrompts(true);
+
+    await confirmActionDeployment(dir, prompts, "My Action", false);
+
+    expect(confirm).toHaveBeenCalledWith(
+      expect.stringContaining('Deploy "My Action" and bind it to its trigger(s) now?')
+    );
+    const record = await readEntityRecord(dir, actionsEntity, "My Action");
+    expect(record.all_changes_deployed).toBe(true);
+  });
+
+  it("writes all_changes_deployed: false when declined", async () => {
+    dir = await mkdtemp(join(tmpdir(), "reconcile-trigger-test-"));
+    await writeAction(dir, "My Action", {
+      name: "My Action",
+      supported_triggers: [{ id: "post-login" }],
+      all_changes_deployed: true, // e.g. carried over from wherever this was migrated from
+    });
+
+    const { prompts } = fakePrompts(false);
+
+    await confirmActionDeployment(dir, prompts, "My Action", false);
+
+    const record = await readEntityRecord(dir, actionsEntity, "My Action");
+    expect(record.all_changes_deployed).toBe(false);
+  });
+
+  it("falls back to the base file name in the prompt when the record has no name", async () => {
+    dir = await mkdtemp(join(tmpdir(), "reconcile-trigger-test-"));
+    await writeAction(dir, "My Action", {
+      supported_triggers: [{ id: "post-login" }],
+    });
+
+    const { prompts, confirm } = fakePrompts(true);
+
+    await confirmActionDeployment(dir, prompts, "My Action", false);
+
+    expect(confirm).toHaveBeenCalledWith(expect.stringContaining('Deploy "My Action"'));
+  });
+
+  it("leaves every other field untouched", async () => {
+    dir = await mkdtemp(join(tmpdir(), "reconcile-trigger-test-"));
+    await writeAction(dir, "My Action", {
+      name: "My Action",
+      runtime: "node22",
+      dependencies: [{ name: "axios", version: "1.6.8" }],
+      supported_triggers: [{ id: "post-login", version: "v3" }],
+    });
+
+    const { prompts } = fakePrompts(true);
+
+    await confirmActionDeployment(dir, prompts, "My Action", false);
+
+    const record = await readEntityRecord(dir, actionsEntity, "My Action");
+    expect(record.runtime).toBe("node22");
+    expect(record.dependencies).toEqual([{ name: "axios", version: "1.6.8" }]);
+    expect(record.supported_triggers).toEqual([{ id: "post-login", version: "v3" }]);
+    expect(record.code).toBe("// noop");
+  });
+});
 
 describe("reconcileActionTriggerBindings", () => {
   let dir: string;

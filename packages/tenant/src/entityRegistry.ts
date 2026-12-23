@@ -274,11 +274,13 @@ export interface EntityDefinition {
   // of a separate end-of-batch pass - see pushEntity.ts's pushSingleFile/importSingleFile for the
   // call site, and fetchLatestRecord there for how the field's real value gets written back
   // afterward (success or failure) instead of staying a stale pre-publish snapshot. `context.isImport`
-  // (true from importSingleFile, false from pushSingleFile) lets "actions" deploy unconditionally on
-  // the very first import regardless of the flag's own value - confirmed with the user 2026-12-23
-  // that the flag itself should come back `true` afterward too, which it does for free: deploying
-  // then re-fetching (fetchLatestRecord, above) picks up whatever the live API now reports, same as
-  // any other publish.
+  // (true from importSingleFile, false from pushSingleFile) is passed through for any entity that
+  // wants to branch on it, though none currently do - "actions" used to (deploying unconditionally
+  // on a brand-new Action's first import, regardless of the flag's own value, confirmed with the
+  // user 2026-12-23), superseded 2026-12-2X in favor of push.ts's own confirmActionDeployment
+  // prompt setting the flag itself before import runs - see that entity's own comment. The flag
+  // comes back `true` afterward for free either way: deploying then re-fetching (fetchLatestRecord,
+  // above) picks up whatever the live API now reports, same as any other publish.
   publishAfterWrite?(
     api: Auth0ManagementApiClient,
     id: string,
@@ -915,13 +917,16 @@ export const ENTITY_REGISTRY: EntityDefinition[] = [
       api.actions.update(id, body as unknown as UpdateActionParams),
     delete: (api, id) => api.actions.delete(id),
     resolveReferences: (api, record) => resolveActionModuleReferences(api, record),
-    // A brand-new Action always deploys on its first import, regardless of `all_changes_deployed`
-    // (confirmed with the user 2026-12-23: generating, importing, binding to a trigger, and having
-    // it actually running should all happen in one go, not leave a freshly-imported Action sitting
-    // undeployed) - a later push of an already-existing Action still only deploys when the local
-    // file says so, unchanged from before.
-    publishAfterWrite: async (api, id, record, context) => {
-      if (!context.isImport && record.all_changes_deployed !== true) return undefined;
+    // Deploy is keyed purely off the local record's own `all_changes_deployed`, same as
+    // action-modules' `all_changes_published` just above - no more import-only override.
+    // Superseded 2026-12-2X: a brand-new Action used to always deploy on its first import
+    // regardless of this field (confirmed with the user 2026-12-23 at the time), but that left no
+    // way to import one as an undeployed draft - e.g. a migrated action with real external side
+    // effects that shouldn't go live sight-unseen. push.ts's own confirmActionDeployment now asks,
+    // per new action file, whether to deploy before import ever calls create(), and writes the
+    // answer into this same field - so this check alone decides it, for push and import alike.
+    publishAfterWrite: async (api, id, record) => {
+      if (record.all_changes_deployed !== true) return undefined;
       return (await api.actions.deploy(id)) as unknown as Record<string, unknown>;
     },
     identifierField: "id",

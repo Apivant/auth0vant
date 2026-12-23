@@ -21,6 +21,50 @@ import { trimBinding } from "./triggersEntity.js";
 // triggersEntity.ts, which excludes the same two trigger ids from the "triggers" entity itself.
 export const EXCLUDED_TRIGGER_IDS = ["event-stream", "custom-token-exchange"];
 
+// Before a brand-new "actions" file is imported, asks whether to deploy it immediately. Superseded
+// 2026-12-2X: a brand-new Action used to always deploy on its first import regardless of
+// `all_changes_deployed` (confirmed with the user 2026-12-23 at the time), but that left no way to
+// import one as an undeployed draft - e.g. a migrated action with real external side effects (a
+// third-party analytics call, say) that shouldn't go live sight-unseen the moment it's created.
+// Mutates the local metadata.json's own `all_changes_deployed` field to match the answer -
+// entityRegistry.ts's own "actions" entry now keys its deploy decision purely off that field, for
+// push and import alike (see that entity's own publishAfterWrite comment), so setting it here,
+// before import ever calls create(), is what actually drives whether this particular import
+// deploys. A "yes" also leaves the action eligible for reconcileActionTriggerBindings' own
+// per-trigger bind prompt right after (below) - that function already no-ops when
+// all_changes_deployed isn't true, so no change was needed there. Skipped under --yes, same
+// reasoning as the secret-scaffold prompt declining rather than guessing under that flag: there's
+// no safe non-interactive default for "should this go live", so whatever the file's own
+// all_changes_deployed already says (e.g. carried over from wherever it was migrated from) is left
+// alone instead of being overridden either way. Called once per new "actions" file about to be
+// imported - see push.ts's importAllForEntityAndReport/importFileAndReport for the two call sites.
+export async function confirmActionDeployment(
+  tenantDir: string,
+  prompts: PromptSession,
+  baseFileName: string,
+  skipConfirm: boolean
+): Promise<void> {
+  if (skipConfirm) return;
+
+  const actionsEntity = findEntityDefinition("actions");
+  assert(actionsEntity, 'No "actions" entity registered.');
+
+  const record = await readEntityRecord(tenantDir, actionsEntity, baseFileName);
+  const displayName = typeof record.name === "string" ? record.name : baseFileName;
+
+  const deploy = await prompts.confirm(
+    `Deploy "${displayName}" and bind it to its trigger(s) now? ` +
+      `(No imports it as an undeployed draft instead.)`
+  );
+
+  await writeEntityRecord(
+    tenantDir,
+    actionsEntity,
+    { ...record, all_changes_deployed: deploy },
+    baseFileName
+  );
+}
+
 // After a push/import leaves a local action deployed (`all_changes_deployed: true`), offers to
 // bind it to each of its `supported_triggers` it isn't already bound to - additive only, by design
 // (confirmed with the user 2026-12-08): an action's `all_changes_deployed` only describes whether

@@ -573,8 +573,28 @@ describe("actions.publishAfterWrite", () => {
     expect(deploy).not.toHaveBeenCalled();
   });
 
-  it("deploys unconditionally on import, even when all_changes_deployed is false or missing", async () => {
+  // Superseded 2026-12-2X: an import used to deploy unconditionally regardless of
+  // all_changes_deployed - now that push.ts's own confirmActionDeployment prompt sets this field
+  // before import ever calls create(), the decision is symmetric between push and import, keyed
+  // purely off the field's own value either way (isImport is still part of the type signature -
+  // other entities' publishAfterWrite still receive it - "actions" just no longer reads it).
+  it("deploys on import when all_changes_deployed is true", async () => {
     const deploy = vi.fn().mockResolvedValue({ status: "built" });
+    const api = { actions: { deploy } } as unknown as Auth0ManagementApiClient;
+
+    const result = await entity.publishAfterWrite!(
+      api,
+      "act123",
+      { all_changes_deployed: true },
+      { isImport: true }
+    );
+
+    expect(deploy).toHaveBeenCalledWith("act123");
+    expect(result).toEqual({ status: "built" });
+  });
+
+  it("does nothing on import when all_changes_deployed is false or missing", async () => {
+    const deploy = vi.fn();
     const api = { actions: { deploy } } as unknown as Auth0ManagementApiClient;
 
     expect(
@@ -584,12 +604,11 @@ describe("actions.publishAfterWrite", () => {
         { all_changes_deployed: false },
         { isImport: true }
       )
-    ).toEqual({ status: "built" });
+    ).toBeUndefined();
     expect(
       await entity.publishAfterWrite!(api, "act123", {}, { isImport: true })
-    ).toEqual({ status: "built" });
-    expect(deploy).toHaveBeenCalledTimes(2);
-    expect(deploy).toHaveBeenCalledWith("act123");
+    ).toBeUndefined();
+    expect(deploy).not.toHaveBeenCalled();
   });
 });
 

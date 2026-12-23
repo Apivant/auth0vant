@@ -30,7 +30,10 @@ import {
   pushSingleFile,
 } from "../pushEntity.js";
 import { reconcileAfterModulePublish } from "../reconcileModuleVersion.js";
-import { reconcileActionTriggerBindings } from "../reconcileTriggerBindings.js";
+import {
+  confirmActionDeployment,
+  reconcileActionTriggerBindings,
+} from "../reconcileTriggerBindings.js";
 import { resolveFileTarget } from "../resolveFileTarget.js";
 
 interface PushOptions {
@@ -75,11 +78,12 @@ async function reportModulePublishes(
 
 // Reconciles trigger bindings for every "actions" push/import that just deployed - a no-op list
 // for every other entity. `publishes` already only contains records whose publishAfterWrite
-// actually ran (either a push that was locally marked `all_changes_deployed: true`, or any import
-// at all - imports always deploy now, see entityRegistry.ts's own "actions" entry), so no extra
-// filtering is needed here - see reconcileTriggerBindings.ts's reconcileActionTriggerBindings for
-// the add-only binding logic itself. `skipConfirm` is --yes, same flag reportModulePublishes above
-// already answers to.
+// actually ran - a push or import locally marked `all_changes_deployed: true` (see
+// entityRegistry.ts's own "actions" entry; an import only ends up that way when
+// confirmActionDeployment, just above each import call site, set it, since a brand-new action's
+// own local file otherwise defaults to whatever it already said) - so no extra filtering is needed
+// here - see reconcileTriggerBindings.ts's reconcileActionTriggerBindings for the add-only binding
+// logic itself. `skipConfirm` is --yes, same flag reportModulePublishes above already answers to.
 async function reportActionTriggerBindings(
   api: Auth0ManagementApiClient,
   tenantDir: string,
@@ -235,6 +239,9 @@ async function importAllForEntityAndReport(
       skipped++;
       continue;
     }
+    if (entity.name === "actions") {
+      await confirmActionDeployment(tenantDir, prompts, baseFileName, skipConfirm);
+    }
     const result = await importSingleFile(api, tenantDir, entity, baseFileName);
     created.push(result.filePath);
     if (result.published) published.push({ baseFileName, response: result.published });
@@ -286,6 +293,10 @@ async function importFileAndReport(
         `re-run import.`
     );
     return;
+  }
+
+  if (entity.name === "actions") {
+    await confirmActionDeployment(tenantDir, prompts, baseFileName, skipConfirm);
   }
 
   const { filePath, published } = await importSingleFile(
