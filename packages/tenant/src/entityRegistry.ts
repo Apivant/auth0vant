@@ -52,6 +52,7 @@ import type {
   UpdateActionParams,
 } from "auth0vant/packages/core/src/management-api/actions/index.js";
 import type { UpdateSettingsParams } from "auth0vant/packages/core/src/management-api/settings/index.js";
+import type { UpdatePromptsSettingsParams } from "auth0vant/packages/core/src/management-api/prompts-settings/index.js";
 import type { UpdateErrorPageParams } from "auth0vant/packages/core/src/management-api/error-page/index.js";
 import type { UpdateUniversalLoginTemplateParams } from "auth0vant/packages/core/src/management-api/universal-login-template/index.js";
 import type {
@@ -817,6 +818,18 @@ export const ENTITY_REGISTRY: EntityDefinition[] = [
     // name and a language in the path. See promptsTextEntity.ts's parsePromptsTextId for the
     // reverse.
     fileName: (record) => String(record.id),
+  },
+  {
+    name: "prompts-settings",
+    displayName: "Universal Login Settings",
+    // GET/PATCH /prompts - the third, unrelated operation group under that path, alongside
+    // "prompts-partials"/"prompts-text" just above (see management-api/prompts-settings/
+    // get-settings.ts's own comment). A tenant-wide singleton, distinct from "settings" itself.
+    isSingleton: true,
+    get: (api) => api.promptsSettings.get(),
+    update: (api, _id, body) =>
+      api.promptsSettings.update(body as UpdatePromptsSettingsParams),
+    fileName: () => "prompts-settings",
   },
   {
     name: "flow-vault-connections",

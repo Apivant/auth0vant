@@ -51,6 +51,7 @@ alphabetically by label - the table below gives both:
 | Risk Assessments         | `risk-assessments`  |
 | Roles                    | `roles`             |
 | Tenant Settings          | `settings`          |
+| Universal Login Settings | `prompts-settings`  |
 | Universal Login Template | `branding-ulp`      |
 
 ## Behavior to know

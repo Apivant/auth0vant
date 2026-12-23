@@ -27,6 +27,7 @@ import { createPhoneTemplatesNamespace } from "./phone-templates/index.js";
 import { createPhoneProviderNamespace } from "./phone-provider/index.js";
 import { createPromptPartialsNamespace } from "./prompts-partials/index.js";
 import { createPromptsCustomTextNamespace } from "./prompts-custom-text/index.js";
+import { createPromptsSettingsNamespace } from "./prompts-settings/index.js";
 import { createMfaSettingsNamespace } from "./mfa-settings/index.js";
 import { createMfaPoliciesNamespace } from "./mfa-policies/index.js";
 import { createMfaFactorsNamespace } from "./mfa-factors/index.js";
@@ -86,6 +87,7 @@ export function createManagementApiClient(options: ManagementApiClientOptions) {
     phoneProvider: createPhoneProviderNamespace(core, options.scopes),
     promptPartials: createPromptPartialsNamespace(core, options.scopes),
     promptsCustomText: createPromptsCustomTextNamespace(core, options.scopes),
+    promptsSettings: createPromptsSettingsNamespace(core, options.scopes),
     mfaSettings: createMfaSettingsNamespace(core, options.scopes),
     mfaPolicies: createMfaPoliciesNamespace(core, options.scopes),
     mfaFactors: createMfaFactorsNamespace(core, options.scopes),

@@ -805,3 +805,36 @@ describe("prompts-partials", () => {
     expect(set).toHaveBeenCalledWith("login", {});
   });
 });
+
+describe("prompts-settings", () => {
+  const entity = findEntityDefinition("prompts-settings")!;
+
+  it("is registered as a singleton, with no list/create/delete/identifierField", () => {
+    expect(entity.isSingleton).toBe(true);
+    expect(entity.list).toBeUndefined();
+    expect(entity.create).toBeUndefined();
+    expect(entity.delete).toBeUndefined();
+    expect(entity.identifierField).toBeUndefined();
+  });
+
+  it("always names its file 'prompts-settings', regardless of the record", () => {
+    expect(entity.fileName({})).toBe("prompts-settings");
+    expect(entity.fileName({ identifier_first: true })).toBe("prompts-settings");
+  });
+
+  it("get() and update() delegate straight to api.promptsSettings, ignoring the unused id", async () => {
+    const get = vi.fn().mockResolvedValue({ identifier_first: true });
+    const update = vi.fn().mockResolvedValue({ identifier_first: false });
+    const api = {
+      promptsSettings: { get, update },
+    } as unknown as Auth0ManagementApiClient;
+
+    await expect(entity.get(api, "")).resolves.toEqual({ identifier_first: true });
+    expect(get).toHaveBeenCalledWith();
+
+    await expect(entity.update!(api, "", { identifier_first: false })).resolves.toEqual({
+      identifier_first: false,
+    });
+    expect(update).toHaveBeenCalledWith({ identifier_first: false });
+  });
+});

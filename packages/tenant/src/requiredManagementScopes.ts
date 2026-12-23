@@ -189,6 +189,7 @@ export const ENTITY_SCOPE_FAMILIES: Record<string, ScopeFamily[]> = {
   ],
   "prompts-partials": [{ read: "read:prompts", update: "update:prompts" }],
   "prompts-text": [{ read: "read:prompts", update: "update:prompts" }],
+  "prompts-settings": [{ read: "read:prompts", update: "update:prompts" }],
   "flow-vault-connections": [
     {
       read: "read:flows_vault_connections",

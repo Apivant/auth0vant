@@ -440,6 +440,16 @@ a language tag can contain hyphens (`brute-force-protection`, `pt-BR`); splittin
 stay unambiguous. Pull/push only for now - no delete support yet (see
 `agents/plans/013 Add prompts custom text.md`).
 
+`prompts-settings` (displayed as "Universal Login Settings") covers plain `GET`/`PATCH /prompts` -
+the third, unrelated operation group under that path (`tools/openapi/reference/prompts.md` also
+lists a fourth, `prompts/rendering`, not modeled by any entity yet). A tenant-wide singleton, same
+shape as `settings` itself (`isSingleton: true`, wired directly in `entityRegistry.ts` with no
+separate combining file the way `prompts-partials`/`prompts-text` each need one) - just
+`universal_login_experience`/`identifier_first`/`webauthn_platform_first_factor`, confirmed against
+the SDK's own (oddly generic, un-prefixed) `GetSettingsResponseContent`/`UpdateSettingsRequestContent`
+types, which turned out to exist despite every other search for a "Prompts"-prefixed type in the
+installed SDK coming up empty. No `generate`/`validate` support yet.
+
 `flow-vault-connections` (displayed as "Vault Connections") covers `/flows/vault/connections` -
 the first of this project's three Flows-related entities, built in dependency order ahead of
 `flows` and `forms` (see `agents/plans/021 Add Forms, Flows, and Vault Connectors.md`). A standard
