@@ -23,12 +23,12 @@ for two things neither the OpenAPI schema nor `auth0-deploy-cli` expose:
   ```
   This is what `packages/tenant/src/generate/entity-handlers/promptsText.ts`'s
   `SCREENS_BY_PROMPT` is hand-copied from (fetched at version `1.227.4`), used to filter the
-  `generate > Custom Text` screen picker down to screens that actually belong to the selected
+  `generate > Prompts - Text` screen picker down to screens that actually belong to the selected
   prompt.
 - **`languages/en/prompts.json`** - the actual default English copy, nested exactly like the real
   custom-text API's own response shape: `{ promptName: { screenName: { textKey: "english copy" } } }`.
   Confirmed (version `1.233.1`) but **not used anywhere in this codebase yet** - this is the data
-  source that would unblock two previously-parked ideas: pre-filling `generate > Custom Text`'s
+  source that would unblock two previously-parked ideas: pre-filling `generate > Prompts - Text`'s
   blank placeholder with real default wording, and stripping Auth0's own default text out of a
   pulled record that's only been partially customized (see `agents/plans/013 Add prompts custom
   text.md`'s "Deliberately parked" section). Revisit only if explicitly asked to.

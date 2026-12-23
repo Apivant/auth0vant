@@ -29,30 +29,36 @@ file or entity type.
 type?"), entities are shown as `<label> (<name>)` (e.g. `Applications (clients)`), sorted
 alphabetically by label - the table below gives both:
 
-| Shown as                 | `--entity` name     |
-| ------------------------ | ------------------- |
-| Action Modules           | `action-modules`    |
-| Action Triggers          | `triggers`          |
-| Actions                  | `actions`           |
-| APIs                     | `resource-servers`  |
-| Applications             | `clients`           |
-| Attack Protection        | `attack-protection` |
-| Branding                 | `branding`          |
-| Client Grants            | `grants`            |
-| Custom Domains           | `custom-domains`    |
-| Custom Partials          | `prompts-partials`  |
-| Custom Text              | `prompts-text`      |
-| Email Provider           | `email-provider`    |
-| Email Templates          | `email-templates`   |
-| Error Page               | `pages`             |
-| MFA/Guardian             | `mfa`               |
-| Phone Provider           | `phone-provider`    |
-| Phone Templates          | `phone-templates`   |
-| Risk Assessments         | `risk-assessments`  |
-| Roles                    | `roles`             |
-| Tenant Settings          | `settings`          |
-| Universal Login Settings | `prompts-settings`  |
-| Universal Login Template | `branding-ulp`      |
+| Shown as                 | `--entity` name          |
+| ------------------------ | ------------------------ |
+| Action Modules           | `action-modules`         |
+| Action Triggers          | `triggers`               |
+| Actions                  | `actions`                |
+| APIs                     | `resource-servers`       |
+| Applications             | `clients`                |
+| Attack Protection        | `attack-protection`      |
+| Branding                 | `branding`               |
+| Client Grants            | `grants`                 |
+| Connections              | `connections`            |
+| Custom Domains           | `custom-domains`         |
+| Database Connections     | `database-connections`   |
+| Email Provider           | `email-provider`         |
+| Email Templates          | `email-templates`        |
+| Error Page               | `pages`                  |
+| Event Streams            | `event-streams`          |
+| Flows                    | `flows`                  |
+| Forms                    | `forms`                  |
+| MFA/Guardian             | `mfa`                    |
+| Phone Provider           | `phone-provider`         |
+| Phone Templates          | `phone-templates`        |
+| Prompts - Partials       | `prompts-partials`       |
+| Prompts - Settings       | `prompts-settings`       |
+| Prompts - Text           | `prompts-text`           |
+| Risk Assessments         | `risk-assessments`       |
+| Roles                    | `roles`                  |
+| Tenant Settings          | `settings`               |
+| Universal Login Template | `branding-ulp`           |
+| Vault Connections        | `flow-vault-connections` |
 
 ## Behavior to know
 

@@ -43,7 +43,9 @@ export interface GenerateOptions {
 
 // Every entity type with built-in defaults that work with no templates directory at all - each
 // builds its own list of what to offer rather than one read purely from a template directory (see
-// generate/entity-handlers/promptPartials.ts and universalLoginTemplate.ts).
+// generate/entity-handlers/promptPartials.ts and universalLoginTemplate.ts). "Partial"/"Custom
+// Text" are this picker's own internal values, unchanged - see TYPE_DISPLAY_LABELS below for why
+// what's actually shown to the user differs from them now.
 const BUILT_IN_TYPES = [
   "Partial",
   "Custom Text",
@@ -69,6 +71,42 @@ const BUILT_IN_TYPES = [
 // callback/logout/origin URL wiring (applyAppUrlsToClient), too complex to scaffold generically
 // (confirmed with the user, 2026-12-14).
 const BLANK_CAPABLE_TYPES = ["API", "Grant", "Action Module", "Action"];
+
+// This picker's own entity-type vocabulary is independent of entityRegistry.ts's own displayName
+// (it lists scaffold-able "types", not pullable entities - "Solution"/"Token Exchange"/"Log
+// Stream" have no registry entry at all). Every other type here does correspond 1:1 to a
+// registered entity, so it's shown using that entity's own displayName (confirmed with the user
+// 2026-12-23, so the same entity reads the same everywhere - this picker included - rather than
+// drifting into its own wording). Only what's *displayed* changes here - the underlying `type`
+// value used everywhere below (every `type === "..."` branch, and every `.split(" > ")[0] ===
+// "..."` filter against a real template directory name) is left exactly as it was, since several
+// of these values are also the literal prefix auth0-templates' own template directories use
+// ("Partial > ...", "ULP Template > ...", "Action > ...", a separate, privately-cloned repo this
+// project doesn't control) - renaming the value itself would silently stop matching those
+// directories. "Custom Domain (Auth0-managed)"/"Event Stream (Action)" keep their own parenthetical
+// qualifier appended to the entity's displayName, since it conveys real, otherwise-lost information
+// (this flow only scaffolds the Auth0-managed custom domain type / the Action destination kind).
+const TYPE_DISPLAY_LABELS: Record<string, string> = {
+  "Partial": "Prompts - Partials",
+  "Custom Text": "Prompts - Text",
+  "ULP Template": "Universal Login Template",
+  "Custom Domain (Auth0-managed)": "Custom Domains (Auth0-managed)",
+  "Email Template": "Email Templates",
+  "Phone Template": "Phone Templates",
+  "Vault Connection": "Vault Connections",
+  "Event Stream (Action)": "Event Streams (Action)",
+  "API": "APIs",
+  "Grant": "Client Grants",
+  "Action Module": "Action Modules",
+  "Action": "Actions",
+  "Client": "Applications",
+  "Flow": "Flows",
+  "Form": "Forms",
+};
+
+function displayLabelForType(type: string): string {
+  return TYPE_DISPLAY_LABELS[type] ?? type;
+}
 
 // Templates live in a separate, privately-cloned repo - this assumes it's checked out as a
 // sibling of this project's own directory. --dir overrides that for a different checkout location.
@@ -147,10 +185,10 @@ export async function runGenerate(
       ...BLANK_CAPABLE_TYPES,
       ...getTemplateTypes(templateNames),
     ])
-  ).sort((a, b) => a.localeCompare(b));
+  ).sort((a, b) => displayLabelForType(a).localeCompare(displayLabelForType(b)));
   const type = await prompts.select(
     "Select an entity type:",
-    types.map((type) => ({ label: type, value: type }))
+    types.map((type) => ({ label: displayLabelForType(type), value: type }))
   );
 
   let created: CreatedRecord[];

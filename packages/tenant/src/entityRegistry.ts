@@ -768,7 +768,7 @@ export const ENTITY_REGISTRY: EntityDefinition[] = [
   },
   {
     name: "prompts-partials",
-    displayName: "Custom Partials",
+    displayName: "Prompts - Partials",
     list: (api) => listPromptPartialsRecords(api),
     get: (api, id) => getPromptPartialsRecord(api, id),
     update: (api, id, body) => updatePromptPartialsRecord(api, id, body),
@@ -807,7 +807,7 @@ export const ENTITY_REGISTRY: EntityDefinition[] = [
   },
   {
     name: "prompts-text",
-    displayName: "Custom Text",
+    displayName: "Prompts - Text",
     list: (api) => listPromptsTextRecords(api),
     get: (api, id) => getPromptsTextRecord(api, id),
     update: (api, id, body) => updatePromptsTextRecord(api, id, body),
@@ -821,7 +821,7 @@ export const ENTITY_REGISTRY: EntityDefinition[] = [
   },
   {
     name: "prompts-settings",
-    displayName: "Universal Login Settings",
+    displayName: "Prompts - Settings",
     // GET/PATCH /prompts - the third, unrelated operation group under that path, alongside
     // "prompts-partials"/"prompts-text" just above (see management-api/prompts-settings/
     // get-settings.ts's own comment). A tenant-wide singleton, distinct from "settings" itself.

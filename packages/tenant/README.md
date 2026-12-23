@@ -384,7 +384,8 @@ sub-resource would force `settings.json`/`theme.json` into their own subdirector
 nesting `branding-ulp`'s own rename below was built to get rid of), purely because a sibling
 happens to need a sidecar. Kept separate instead.
 
-`prompts-partials` covers `/prompts/{prompt}/partials` - custom Liquid snippets inserted into
+`prompts-partials` (displayed as "Prompts - Partials") covers `/prompts/{prompt}/partials` - custom
+Liquid snippets inserted into
 specific screens of the New Universal Login experience. There's no list endpoint, so (same as
 `mfa`) it's synthesized from the fixed set of prompts the endpoint supports, each record getting a
 synthetic `id` (the prompt name itself) - see `promptPartialsEntity.ts`. A prompt's partials are a
@@ -426,7 +427,7 @@ as part of deleting it gets its local file rewritten too, before the action itse
 the same reason - without this, a deleted action's `triggers/<id>.json` would keep showing it as
 bound (or, once deleted, point at an action id that no longer exists at all).
 
-`prompts-text` (displayed as "Custom Text") covers `/prompts/{prompt}/custom-text/{language}` -
+`prompts-text` (displayed as "Prompts - Text") covers `/prompts/{prompt}/custom-text/{language}` -
 translated/overridden text for a prompt's screens, by language. Unlike `prompts-partials`, this
 applies to every prompt Auth0 supports (not just the partial-eligible ones), and the language half
 isn't a fixed set either - it's the tenant's own `enabled_locales` (read via the `settings`
@@ -440,7 +441,7 @@ a language tag can contain hyphens (`brute-force-protection`, `pt-BR`); splittin
 stay unambiguous. Pull/push only for now - no delete support yet (see
 `agents/plans/013 Add prompts custom text.md`).
 
-`prompts-settings` (displayed as "Universal Login Settings") covers plain `GET`/`PATCH /prompts` -
+`prompts-settings` (displayed as "Prompts - Settings") covers plain `GET`/`PATCH /prompts` -
 the third, unrelated operation group under that path (`tools/openapi/reference/prompts.md` also
 lists a fourth, `prompts/rendering`, not modeled by any entity yet). A tenant-wide singleton, same
 shape as `settings` itself (`isSingleton: true`, wired directly in `entityRegistry.ts` with no
@@ -494,8 +495,8 @@ letting a vault connection be deleted, on both the `--file` and orphan-scan `--e
 paths - same shape as that file's own `unbindIfAction` for actions/triggers; its own mirror,
 `assertNoFormReferencesFlow`, does the same for a flow against local forms' `flow_id` now that
 `forms` exists (see that entity's own paragraph below). `validate` is wired up with no
-entity-specific checks yet. `generate`'s own `Flow` type (see that section below) is built now,
-template-only (unlike `flow-vault-connections`' own blank-only "Vault Connection" type) -
+entity-specific checks yet. `generate`'s own `Flows` type (see that section below) is built now,
+template-only (unlike `flow-vault-connections`' own blank-only "Vault Connections" type) -
 resolving each flow template's own `connection_id` placeholders is exactly the same shape of
 problem `assertNoFlowReferencesConnection` above already solves in reverse (existence-check vs.
 substitution), both built on the same `findNestedKeyValues`/`replaceNestedKeyValues` pair.
@@ -564,23 +565,23 @@ nothing needed to change there.
 Builds new local tenant config files from a templates directory - useful for templating config for
 a new client rather than pulling it from an existing tenant. No Management API client involved
 (same as `validate`), so it works against either tenant type - it only reads the tenant's domain
-from `.env` (for a `Grant` template's `audience`), and never writes to Auth0 itself **unless you
+from `.env` (for a `Client Grants` template's `audience`), and never writes to Auth0 itself **unless you
 say so** (see the import offer below). See
 [`docs/commands/generate.md`](../../docs/commands/generate.md) for usage and flags. Without
 `--dir`, a templates checkout is assumed at `../auth0-templates/templates`, sibling to the current
 project directory.
 
 Prompts for an entity type, then a template of that type, then whatever that template needs
-(`generate/entity-handlers/`) - one handler per `Action`/`Action Module`/`API`/`Client`/`Flow`/
-`Form`/`Grant`/`Log Stream`/`Solution`/`Token Exchange` template type. Entity types are listed
-alphabetically.
+(`generate/entity-handlers/`) - one handler per `Actions`/`Action Modules`/`APIs`/`Applications`/
+`Flows`/`Forms`/`Client Grants`/`Log Stream`/`Solution`/`Token Exchange` template type. Entity types
+are listed alphabetically.
 
 **Offers to import whatever it just wrote, one file at a time** (`generate/offerToImportCreated.ts`)
 
 - every handler reports back exactly which local record(s) it created this run (never what it
-  merely merged into an existing one - `Partial`/`Custom Text`/`Error Page`/`ULP Template`/
-  `Email Template`/`Email Provider`/`Phone Provider` all report nothing, since none of their
-  entities has a `create()` at all), and for each one whose
+  merely merged into an existing one - `Prompts - Partials`/`Prompts - Text`/`Error Page`/
+  `Universal Login Template`/`Email Templates`/`Email Provider`/`Phone Provider` all report nothing, since none
+  of their entities has a `create()` at all), and for each one whose
   entity actually supports import, prompts `Import "<entity>/<file>" now?`. Declining leaves the
   file as a normal new local record, pushable later the usual way (`push --import`); confirming
   authenticates (the one point `generate` touches the Management API at all, and only then) and
@@ -590,22 +591,22 @@ alphabetically.
   exactly what this run just created, same "don't surprise the user" reasoning `push --import`
   already follows for its own one-or-all choice.
 
-`API` (for `resource-servers`) prompts for a name and an identifier (audience URL), each defaulting
+`APIs` (for `resource-servers`) prompts for a name and an identifier (audience URL), each defaulting
 to the chosen template's own values, and writes `tenants/<tenant>/resource-servers/<name>.json`.
-`Grant` (for `grants`) prompts for which local client the grant applies to, then whether it should
-be able to create/delete users, substituting the tenant's own domain into the template's
+`Client Grants` (for `grants`) prompts for which local client the grant applies to, then whether it
+should be able to create/delete users, substituting the tenant's own domain into the template's
 `{{TENANT_DOMAIN}}` placeholder - this handler pre-dates `grants` being wired into
 `entityRegistry.ts` as an entity (see that file's own history), so it previously had nothing to
-push the file it generated anywhere; `generate > Grant` and `push --import` now work together
-end to end.
+push the file it generated anywhere; `generate > Client Grants` and `push --import` now work
+together end to end.
 
-Generating an `Action` also offers to wire up any local `action-modules` it should reference -
+Generating an `Actions` record also offers to wire up any local `action-modules` it should reference -
 skipped entirely when none exist locally yet. A chosen module is added to the Action's `modules[]`
 by name only, no version number, so push-time resolution
 (`resolveActionModuleReferences.ts`) picks up whichever version is currently published latest.
 
-`Flow` (for `flows`) is template-only, no blank path - confirmed with the user, 2026-12-16, same
-reasoning as `Client`'s own exclusion (a flow's actions are too template-specific to scaffold
+`Flows` (for `flows`) is template-only, no blank path - confirmed with the user, 2026-12-16, same
+reasoning as `Applications`' own exclusion (a flow's actions are too template-specific to scaffold
 generically). Prompts for a name (defaulting to the template's own), then resolves any
 `connection_id` the template's `flow.json` holds, **whatever its current value** (confirmed with
 the user, 2026-12-16) - a hand-authored template can use `null` to mark "fill this in" (the
@@ -625,20 +626,20 @@ Generate OTP & Send Email", which only uses Auth0's own built-in email-sending a
 step entirely; one that needs a connection with none generated locally yet fails clearly rather
 than writing a flow that references nothing real.
 
-`Form` (for `forms`) is template-only too, same reasoning as `Flow`. Prompts for a name
+`Forms` (for `forms`) is template-only too, same reasoning as `Flows`. Prompts for a name
 (defaulting to the template's own), then resolves every distinct `flow_id` the template's
-`form.json` holds - unlike `Flow`'s own single-answer `connection_id` resolution, a form commonly
+`form.json` holds - unlike `Flows`' own single-answer `connection_id` resolution, a form commonly
 references several _different_ flows at once (e.g. "Form > Change Email with Verification"
 references four, by node), so each distinct existing value gets its own prompt against this
 tenant's local `flows` records rather than one answer applied everywhere
 (`generate/entity-handlers/forms.ts`'s own `resolveFlowPlaceholders`). Same "whatever the value
-currently is" rule as `Flow`'s own resolution - `null`, a flow's name, or a real foreign-tenant id
+currently is" rule as `Flows`' own resolution - `null`, a flow's name, or a real foreign-tenant id
 are all treated identically. A template needing a flow with none generated locally yet fails
 clearly, telling you to generate or pull one first.
 
-`API`/`Grant`/`Action Module`/`Action` each offer a "Blank" choice alongside any real templates
-found for that type - see `docs/commands/generate.md` for what each one prompts for, and why
-`Client` is excluded. `Action` always asks for the trigger first, which then narrows the Actions
+`APIs`/`Client Grants`/`Action Modules`/`Actions` each offer a "Blank" choice alongside any real
+templates found for that type - see `docs/commands/generate.md` for what each one prompts for, and
+why `Applications` is excluded. `Actions` always asks for the trigger first, which then narrows the Actions
 offered to just that trigger (including "Blank"). The trigger list itself
 (`BLANK_ACTION_TRIGGERS` in `generate/entity-handlers/actions.ts`) extends the id/version table
 documented under the Action smoke-test section above with 4 more triggers
@@ -654,38 +655,41 @@ different one, rather than failing after the trigger/template/modules questions 
 The blank action's no-op `code.js` stub's handler function name (`onExecute<PascalCase(id)>`) was
 confirmed against every real template in `auth0-templates` that has one, not assumed.
 
-`Partial` (for `prompts-partials`, see `pull`'s own section above) is the one entity type with
-built-in defaults - prompts for a screen, then for an insertion point, and writes an empty
-`.liquid` file at the right place (`tenants/<tenant>/prompts-partials/<prompt>/<screen>/
+`Prompts - Partials` (for `prompts-partials`, see `pull`'s own section above) is the one entity
+type with built-in defaults - prompts for a screen, then for an insertion point, and writes an
+empty `.liquid` file at the right place (`tenants/<tenant>/prompts-partials/<prompt>/<screen>/
 <insertion point>.liquid`) ready to edit; nothing presentational to generate generically, so it's
 scaffolding only. Unlike every other type, a generated partial merges into whatever's already
 local for that prompt rather than refusing because the directory already exists - re-running
-`generate > Partial` to add another insertion point to a prompt you're already working on is the
-normal workflow, not a mistake. If a templates directory is also present and defines its own
-`Partial > <screen> > <name>` entry (the convention already in use for a hand-authored bundle of
-one or more real `.liquid` files, e.g. `Partial > Signup > Required fields`), it's offered
-alongside the built-in insertion points for that screen; a same-named entry overrides the matching
-built-in rather than showing both. Picking an existing insertion point that already has local
-content prompts to overwrite rather than silently clobbering it.
+`generate > Prompts - Partials` to add another insertion point to a prompt you're already working
+on is the normal workflow, not a mistake. If a templates directory is also present and defines its
+own `Partial > <screen> > <name>` entry (the real external `auth0-templates` repo's own naming
+convention for a hand-authored bundle of one or more real `.liquid` files, e.g.
+`Partial > Signup > Required fields` - unrelated to, and unaffected by, this picker's own displayed
+label, since this project doesn't control that repo's directory names), it's offered alongside the
+built-in insertion points for that screen; a same-named entry overrides the matching built-in
+rather than showing both. Picking an existing insertion point that already has local content
+prompts to overwrite rather than silently clobbering it.
 
-`Custom Text` (for `prompts-text`, see `pull`'s own section above) is also built-in - prompts for a
-prompt (from the fixed list `prompts-text` itself validates against), a language code, a screen
-(filtered to the ones that actually belong to the chosen prompt, via a hand-sourced mapping - see
-`agents/skills/update-prompt-screens-mapping.md`; falls back to every known screen name for a
-prompt the mapping doesn't cover), and a text key (free text - there's no enum for this one; Auth0
-only documents key names as prose on a docs page, not in the OpenAPI schema), then writes a blank
-placeholder at
-`tenants/<tenant>/prompts-text/<prompt>-<language>.json` ready to fill in. Unlike `Partial`, this
-one does make a live, read-only call to the tenant the first time it generates a given
-prompt/language pair - custom text's `PUT` replaces the whole prompt/language rather than merging
-screens in, so generating a blank scaffold for a pair that already has real content configured
-would silently wipe it out on the next push. The check fails loudly instead (pointing at `pull
---file` to get the real content) rather than generating anything in that case. Once a local file
-exists for a prompt/language, later runs skip the live check and just merge the new key in, same
-merge-not-refuse behavior as `Partial`; picking a key that already has local content prompts to
-overwrite rather than silently clobbering it.
+`Prompts - Text` (for `prompts-text`, see `pull`'s own section above) is also built-in - prompts
+for a prompt (from the fixed list `prompts-text` itself validates against), a language code, a
+screen (filtered to the ones that actually belong to the chosen prompt, via a hand-sourced mapping
 
-`ULP Template` (for `branding-ulp`, also covered under `pull`) also has two built-in defaults, so
+- see `agents/skills/update-prompt-screens-mapping.md`; falls back to every known screen name for a
+  prompt the mapping doesn't cover), and a text key (free text - there's no enum for this one; Auth0
+  only documents key names as prose on a docs page, not in the OpenAPI schema), then writes a blank
+  placeholder at
+  `tenants/<tenant>/prompts-text/<prompt>-<language>.json` ready to fill in. Unlike
+  `Prompts - Partials`, this one does make a live, read-only call to the tenant the first time it
+  generates a given prompt/language pair - custom text's `PUT` replaces the whole prompt/language
+  rather than merging screens in, so generating a blank scaffold for a pair that already has real
+  content configured would silently wipe it out on the next push. The check fails loudly instead
+  (pointing at `pull --file` to get the real content) rather than generating anything in that case.
+  Once a local file exists for a prompt/language, later runs skip the live check and just merge the
+  new key in, same merge-not-refuse behavior as `Prompts - Partials`; picking a key that already has
+  local content prompts to overwrite rather than silently clobbering it.
+
+`Universal Login Template` (for `branding-ulp`, also covered under `pull`) also has two built-in defaults, so
 generating a tenant's first Universal Login template needs no templates directory either (confirmed
 with the user 2026-12-23 that these are two genuinely separate choices, not the same thing under
 two names - a stale comment and this very paragraph once both called the bundled "Starter" content
@@ -704,7 +708,7 @@ label, e.g. a real external `ULP Template > Starter`) overrides the matching bui
 entity is a singleton (one template per tenant), picking anything when local content already exists
 prompts to overwrite rather than refusing.
 
-`Custom Domain (Auth0-managed)` (for `custom-domains`, also covered under `pull`) is the fourth
+`Custom Domains (Auth0-managed)` (for `custom-domains`, also covered under `pull`) is the fourth
 built-in type - prompts only for the domain name and writes
 `tenants/<tenant>/custom-domains/<domain>.json` with just `domain` and `type: "auth0_managed_certs"`,
 the two fields `POST /custom-domains` requires. Only the Auth0-managed certificate type is
@@ -729,7 +733,7 @@ redirect-URL mode removes the stale `error-page.liquid` sidecar explicitly, sinc
 leaving it behind would silently keep the record in HTML mode regardless of the choice just made.
 If a local record already exists, generating again prompts to overwrite rather than refusing.
 
-`Email Template` (for `email-templates`, also covered under `pull`) is the sixth built-in type -
+`Email Templates` (for `email-templates`, also covered under `pull`) is the sixth built-in type -
 prompts for one of the fixed 14 template names (each shown with a human-friendly label alongside
 its machine name, e.g. "Welcome Email (welcome_email)" - see `EMAIL_TEMPLATE_DISPLAY_NAMES` in
 `emailTemplatesEntity.ts`), then a subject line, and writes
@@ -741,8 +745,9 @@ variables (e.g. `verify_email`'s `{{ url }}`, `reset_email_by_code`'s `{{ code }
 `DEFAULT_BODIES` in `generate/entity-handlers/emailTemplates.ts` for the full set and its own
 sourcing notes (two of the 14 - `mfa_oob_code`/`async_approval` - aren't documented by Auth0 at all;
 their variables there are inferred/community-sourced, flagged as such). Unlike
-`Partial`, generating a brand-new template does make a live, read-only check against the tenant
-first (the same reasoning as `Custom Text`'s own check) - a `PUT` replaces the whole template, so
+`Prompts - Partials`, generating a brand-new template does make a live, read-only check against
+the tenant first (the same reasoning as `Prompts - Text`'s own check) - a `PUT` replaces the whole
+template, so
 scaffolding one the tenant already has real content for would silently wipe it out on the next
 push; the check fails loudly instead (pointing at `pull --file` to get the real content). Once a
 local file exists for a template name, later runs skip the live check and update the subject (and
@@ -758,29 +763,29 @@ field (an API key, `smtp_pass`, a connection string, ...) always becomes a `##NA
 (`keywordPlaceholders.ts`), never typed in directly - no confirm prompt asking first (confirmed with
 the user 2026-12-16), just a prompt for the env var name itself; re-running this over a field
 that's already a placeholder keeps it exactly as it is instead of asking for a new one. Same live-
-check-before-scaffolding-blank reasoning as `Email Template`/`Custom Text` for a brand-new record;
-unlike `Email Template`'s subject-only regenerate, re-running this over an existing local file
+check-before-scaffolding-blank reasoning as `Email Templates`/`Prompts - Text` for a brand-new record;
+unlike `Email Templates`' subject-only regenerate, re-running this over an existing local file
 re-asks every non-secret field, since there's no large hand-authored body to preserve around it.
 Every `##NAME##` placeholder this run writes gets a blank stub in `tenants/<tenant>/.env` right
 away (`checkPlaceholderEnvValues`, the same pre-flight check `push --import` already runs, just
 called here too) - so the env var is visible to fill in immediately rather than only the first
 time this file is pushed or imported.
 
-`Phone Template` (for `phone-templates`, also covered under `pull`) is the eighth built-in type -
+`Phone Templates` (for `phone-templates`, also covered under `pull`) is the eighth built-in type -
 prompts for one of the 5 fixed template types (each shown with a human-friendly label alongside
-its machine type, same treatment as `Email Template`'s own picker - see `TEMPLATE_INFO` in
+its machine type, same treatment as `Email Templates`' own picker - see `TEMPLATE_INFO` in
 `generate/entity-handlers/phoneTemplates.ts`), then an optional default "from" phone number, and
 writes a short default body using the confirmed `{{ code }}` variable for
 `otp_verify`/`otp_enroll`/`change_password` (sourced from Auth0's own phone-template docs;
 `blocked_account`/`password_breach` get an informational-only default - the latter isn't documented
-by Auth0 at all, same gap as `Email Template`'s own `mfa_oob_code`/`async_approval`). Unlike every
+by Auth0 at all, same gap as `Email Templates`' own `mfa_oob_code`/`async_approval`). Unlike every
 other built-in generate type covered above, this one's entity has a real `create()` (a real
 collection, not a singleton or a fixed-name set) - a brand-new template genuinely has no `id` yet,
-so it's reported back like any other new record (`API`/`Grant`/...) and offered for import, rather
+so it's reported back like any other new record (`APIs`/`Client Grants`/...) and offered for import, rather
 than silently merged in. Same live-check-before-scaffolding reasoning as the rest - Auth0 only
 allows one template per type per tenant in practice, so scaffolding a second one for a type the
 tenant already has would conflict with it; re-running over an existing local file preserves its
-body as-is (same "don't clobber hand-authored content" reasoning as `Email Template`'s own
+body as-is (same "don't clobber hand-authored content" reasoning as `Email Templates`' own
 subject-only regenerate), only re-asking the from address.
 
 `Phone Provider` (for `phone-provider`, also covered under `pull`) is the ninth built-in type -
@@ -797,11 +802,11 @@ no-`create()`/reports-nothing reasoning as `Email Provider` - Auth0 only allows 
 per tenant in practice, so scaffolding one for a tenant that already has one would conflict with it
 on the next push.
 
-`Vault Connection` (for `flow-vault-connections`) is the tenth built-in type - prompts for a name,
+`Vault Connections` (for `flow-vault-connections`) is the tenth built-in type - prompts for a name,
 then one of the 20 `app_id` values the SDK's own `CreateFlowsVaultConnectionRequestContent` union
 supports. Only `AUTH0` gets a real `setup`: it ties the connection to one of this tenant's own
 locally-present clients (prompting to pick one, the same "read local clients, select one" shape
-`Grant` already uses), an audience (defaulting to this tenant's own Management API,
+`Client Grants` already uses), an audience (defaulting to this tenant's own Management API,
 `https://<domain>/api/v2/`), and the client's secret as a `##NAME##` placeholder (same no-confirm-
 first treatment as every other secret field here). Every other `app_id` is written with no `setup`
 at all - a real, valid "uninitialized" create variant for all 20 (confirmed against the SDK's own
@@ -809,8 +814,8 @@ types) - since finishing one of those needs a real OAuth/API-key handshake only 
 dashboard can walk a user through. No live-tenant check first (unlike `Phone Provider`/`Email
 Provider`) - Auth0 allows any number of vault connections per tenant.
 
-`Event Stream (Action)` (for `event-streams`) is the eleventh built-in type - no template concept
-at all (unlike `Grant`/`API`/`Action`/`Action Module`, which still prefer a real external template
+`Event Streams (Action)` (for `event-streams`) is the eleventh built-in type - no template concept
+at all (unlike `Client Grants`/`APIs`/`Actions`/`Action Modules`, which still prefer a real external template
 when one's available), and only ever scaffolds an `action` destination, not `webhook`/`eventbridge`
 (called out directly in its own picker label - both are still fully pullable/pushable, just not
 something this blank scaffold builds interactively). Prompts for a name, one or more event types (a
