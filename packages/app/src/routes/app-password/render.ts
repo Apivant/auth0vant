@@ -1,5 +1,22 @@
-export function renderAppPasswordPage({ error }: { error?: string }): string {
+function escapeHtmlAttribute(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/"/g, "&quot;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
+
+export function renderAppPasswordPage({
+  error,
+  returnTo,
+}: {
+  error?: string;
+  returnTo?: string;
+}): string {
   const errorBlock = error ? `<p style="color:#b00020">${error}</p>` : "";
+  const returnToInput = returnTo
+    ? `<input type="hidden" name="return_to" value="${escapeHtmlAttribute(returnTo)}">`
+    : "";
 
   return `<!DOCTYPE html>
 <html lang="en">
@@ -17,6 +34,7 @@ export function renderAppPasswordPage({ error }: { error?: string }): string {
   <h1>Password required</h1>
   ${errorBlock}
   <form method="POST" action="/app-password">
+    ${returnToInput}
     <label for="password">Password</label>
     <input type="password" name="password" id="password" autofocus>
     <button type="submit">Continue</button>

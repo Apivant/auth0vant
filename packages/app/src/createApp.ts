@@ -236,8 +236,8 @@ export async function createApp() {
   const appPassword = process.env.APP_PASSWORD;
 
   if (appPassword) {
-    app.get("/app-password", (_request, response) => {
-      return handleAppPasswordPage({ response });
+    app.get("/app-password", (request, response) => {
+      return handleAppPasswordPage({ request, response });
     });
 
     app.post("/app-password", (request, response) => {
@@ -249,7 +249,7 @@ export async function createApp() {
         next();
         return;
       }
-      res.redirect("/app-password");
+      res.redirect(`/app-password?return_to=${encodeURIComponent(req.originalUrl)}`);
     });
   }
 
