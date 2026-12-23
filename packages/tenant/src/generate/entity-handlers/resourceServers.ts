@@ -1,7 +1,7 @@
 import { strict as assert } from "node:assert";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { PromptSession } from "auth0vant/packages/core/src/index.js";
+import { printStepDone, type PromptSession } from "auth0vant/packages/core/src/index.js";
 import { findEntityDefinition } from "../../entityRegistry.js";
 import type { CreatedRecord } from "../offerToImportCreated.js";
 
@@ -52,7 +52,7 @@ export async function handleResourceServer(
   }
 
   writeFileSync(outputPath, JSON.stringify(output, null, 2) + "\n");
-  console.log(`\nCreated: ${outputPath}`);
+  printStepDone(`Created ${outputPath}`);
 
   const entity = findEntityDefinition("resource-servers");
   if (!entity)

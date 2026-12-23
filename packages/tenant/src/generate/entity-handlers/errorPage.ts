@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import process from "node:process";
 import {
   loadProjectConfig,
+  printStepDone,
   type PromptSession,
 } from "auth0vant/packages/core/src/index.js";
 import { findEntityDefinition, type EntityDefinition } from "../../entityRegistry.js";
@@ -75,7 +76,7 @@ export async function handleErrorPage(
       show_log_link: true,
       html: readFileSync(BUILT_IN_STARTER_PATH, "utf-8"),
     });
-    console.log(`Created: ${filePath}`);
+    printStepDone(`Created ${filePath}`);
     return [];
   }
 
@@ -90,7 +91,7 @@ export async function handleErrorPage(
   if (existsSync(stalePath)) rmSync(stalePath);
 
   const filePath = await writeEntityRecord(tenantDir, entity, { show_log_link: true });
-  console.log(`Created: ${filePath}`);
+  printStepDone(`Created ${filePath}`);
 
   const { deployedAppBaseUrl } = loadProjectConfig(process.cwd());
   if (deployedAppBaseUrl) {

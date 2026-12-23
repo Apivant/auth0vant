@@ -8,11 +8,15 @@ import {
   writeFileSync,
 } from "node:fs";
 import { basename, join } from "node:path";
-import type { PromptSession, SelectOption } from "auth0vant/packages/core/src/index.js";
+import {
+  printStepDone,
+  printWarning,
+  type PromptSession,
+  type SelectOption,
+} from "auth0vant/packages/core/src/index.js";
 import { findEntityDefinition } from "../../entityRegistry.js";
 import { selectMultiple } from "../../selectMultiple.js";
 import type { CreatedRecord } from "../offerToImportCreated.js";
-import chalk from "chalk";
 
 function isValidFilename(name: string): boolean {
   if (!name) return false;
@@ -200,8 +204,8 @@ export function writeAction(
     );
   }
 
-  console.log(chalk.green("Created:") + outputJsonPath);
-  console.log(chalk.green("Created:") + outputCodePath);
+  printStepDone(`Created ${outputJsonPath}`);
+  printStepDone(`Created ${outputCodePath}`);
 }
 
 // Asked first, for every Action regardless of whether a template ends up getting picked (see
@@ -298,9 +302,7 @@ async function promptForActionName(
     assert(isValidFilename(name), `Invalid name for a filename: "${name}"`);
 
     if (!existsSync(join(tenantDir, "actions", name))) return name;
-    console.log(
-      chalk.red(`An action named "${name}" already exists - choose another name.`)
-    );
+    printWarning(`An action named "${name}" already exists - choose another name.`);
   }
 }
 

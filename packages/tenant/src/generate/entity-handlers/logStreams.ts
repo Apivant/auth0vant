@@ -4,6 +4,7 @@ import { basename, join } from "node:path";
 import process from "node:process";
 import {
   loadProjectConfig,
+  printStepDone,
   type PromptSession,
 } from "auth0vant/packages/core/src/index.js";
 import type { CreatedRecord } from "../offerToImportCreated.js";
@@ -134,6 +135,6 @@ export async function handleLogStream(
   }
 
   writeFileSync(outputPath, JSON.stringify(output, null, 2) + "\n");
-  console.log(`\nCreated: ${outputPath}`);
+  printStepDone(`Created ${outputPath}`);
   return [];
 }

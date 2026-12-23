@@ -1,5 +1,5 @@
 import { strict as assert } from "node:assert";
-import type { PromptSession } from "auth0vant/packages/core/src/index.js";
+import { printStepDone, type PromptSession } from "auth0vant/packages/core/src/index.js";
 import { findEntityDefinition, type EntityDefinition } from "../../entityRegistry.js";
 import { readEntityRecord, writeEntityRecord } from "../../localEntityFiles.js";
 import type { CreatedRecord } from "../offerToImportCreated.js";
@@ -53,7 +53,7 @@ export async function handleCustomDomain(
     domain,
     type: CUSTOM_DOMAIN_TYPE,
   });
-  console.log(`Created: ${filePath}`);
+  printStepDone(`Created ${filePath}`);
   console.log(
     "Run `push --import` to create this on the tenant - it will show you the DNS CNAME record to add before the domain can verify."
   );

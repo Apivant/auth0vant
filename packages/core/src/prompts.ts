@@ -1,5 +1,6 @@
 import { clearLine, cursorTo } from "node:readline";
 import { createInterface, type Interface } from "node:readline/promises";
+import { printWarning } from "./ui.js";
 
 // An empty answer falls back to `defaultValue` (pressing enter accepts the default); pulled out
 // as its own function so the fallback logic is testable without driving a real readline prompt.
@@ -71,7 +72,7 @@ export class PromptSession {
       const answer = await this.getInterface().question("\nEnter number: ");
       const value = parseSelection(answer, options);
       if (value !== null) return value;
-      console.error(`Invalid selection: "${answer.trim()}"`);
+      printWarning(`Invalid selection: "${answer.trim()}"`);
     }
   }
 

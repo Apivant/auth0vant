@@ -1,6 +1,10 @@
 import { strict as assert } from "node:assert";
 import type { Management } from "auth0";
-import type { PromptSession } from "auth0vant/packages/core/src/index.js";
+import {
+  printStepDone,
+  printWarning,
+  type PromptSession,
+} from "auth0vant/packages/core/src/index.js";
 import { bootstrapTenant } from "../../bootstrapTenant.js";
 import { findEntityDefinition, type EntityDefinition } from "../../entityRegistry.js";
 import { checkPlaceholderEnvValues } from "../../importPreflight.js";
@@ -59,7 +63,7 @@ async function requireText(
   for (;;) {
     const value = await prompts.text(label, defaultValue);
     if (value) return value;
-    console.error(message);
+    printWarning(message);
   }
 }
 
@@ -90,7 +94,7 @@ async function promptDeliveryMethods(prompts: PromptSession): Promise<string[]> 
     if (await prompts.confirm("Enable text (SMS) delivery?")) methods.push("text");
     if (await prompts.confirm("Enable voice delivery?")) methods.push("voice");
     if (methods.length > 0) return methods;
-    console.error("At least one delivery method (text or voice) is required.");
+    printWarning("At least one delivery method (text or voice) is required.");
   }
 }
 
@@ -185,7 +189,7 @@ export async function handlePhoneProvider({
   };
 
   const filePath = await writeEntityRecord(tenantDir, entity, record, "provider");
-  console.log(`${existing ? "Updated" : "Created"}: ${filePath}`);
+  printStepDone(`${existing ? "Updated" : "Created"}: ${filePath}`);
 
   // Stubs a blank entry in tenants/<tenant>/.env for every ##NAME## placeholder this run just
   // wrote - same reasoning as emailProvider.ts's own call to this.

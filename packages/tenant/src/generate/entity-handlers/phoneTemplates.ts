@@ -1,6 +1,6 @@
 import { strict as assert } from "node:assert";
 import type { Management } from "auth0";
-import type { PromptSession } from "auth0vant/packages/core/src/index.js";
+import { printStepDone, type PromptSession } from "auth0vant/packages/core/src/index.js";
 import { bootstrapTenant } from "../../bootstrapTenant.js";
 import { findEntityDefinition, type EntityDefinition } from "../../entityRegistry.js";
 import { readEntityRecord, writeEntityRecord } from "../../localEntityFiles.js";
@@ -142,7 +142,7 @@ export async function handlePhoneTemplate({
   };
 
   const filePath = await writeEntityRecord(tenantDir, entity, record, type);
-  console.log(`${existing ? "Updated" : "Created"}: ${filePath}`);
+  printStepDone(`${existing ? "Updated" : "Created"}: ${filePath}`);
   // Unlike email-templates/email-provider, this entity DOES support entity.create - a brand-new
   // record genuinely has no "id" yet, same as any other real collection - but only report it as
   // created when it's actually new; regenerating an existing local file in place is an update,

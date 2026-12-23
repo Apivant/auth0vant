@@ -1,5 +1,9 @@
 import { strict as assert } from "node:assert";
-import type { PromptSession } from "auth0vant/packages/core/src/index.js";
+import {
+  printStepDone,
+  printWarning,
+  type PromptSession,
+} from "auth0vant/packages/core/src/index.js";
 import { bootstrapTenant } from "../../bootstrapTenant.js";
 import {
   EMAIL_TEMPLATE_DISPLAY_NAMES,
@@ -153,7 +157,7 @@ async function requireText(
   for (;;) {
     const value = await prompts.text(label);
     if (value) return value;
-    console.error(message);
+    printWarning(message);
   }
 }
 
@@ -214,6 +218,6 @@ export async function handleEmailTemplate({
   };
 
   const filePath = await writeEntityRecord(tenantDir, entity, record, name);
-  console.log(`${existing ? "Updated" : "Created"}: ${filePath}`);
+  printStepDone(`${existing ? "Updated" : "Created"}: ${filePath}`);
   return [];
 }

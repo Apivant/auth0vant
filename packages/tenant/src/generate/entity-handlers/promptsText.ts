@@ -1,5 +1,9 @@
 import { strict as assert } from "node:assert";
-import type { PromptSession } from "auth0vant/packages/core/src/index.js";
+import {
+  printStepDone,
+  printWarning,
+  type PromptSession,
+} from "auth0vant/packages/core/src/index.js";
 import { bootstrapTenant } from "../../bootstrapTenant.js";
 import { findEntityDefinition, type EntityDefinition } from "../../entityRegistry.js";
 import { readEntityRecord, writeEntityRecord } from "../../localEntityFiles.js";
@@ -258,7 +262,7 @@ async function requireText(
   for (;;) {
     const value = await prompts.text(label);
     if (value) return value;
-    console.error(message);
+    printWarning(message);
   }
 }
 
@@ -336,6 +340,6 @@ export async function handlePromptsText({
     { ...record, [screen]: screenRecord },
     id
   );
-  console.log(`${existing ? "Updated" : "Created"}: ${filePath}`);
+  printStepDone(`${existing ? "Updated" : "Created"}: ${filePath}`);
   return [];
 }

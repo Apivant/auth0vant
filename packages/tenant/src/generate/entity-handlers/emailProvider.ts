@@ -2,6 +2,7 @@ import { strict as assert } from "node:assert";
 import type { Management } from "auth0";
 import {
   ManagementApiError,
+  printStepDone,
   type PromptSession,
 } from "auth0vant/packages/core/src/index.js";
 import { bootstrapTenant } from "../../bootstrapTenant.js";
@@ -199,7 +200,7 @@ export async function handleEmailProvider({
   };
 
   const filePath = await writeEntityRecord(tenantDir, entity, record, "provider");
-  console.log(`${existing ? "Updated" : "Created"}: ${filePath}`);
+  printStepDone(`${existing ? "Updated" : "Created"}: ${filePath}`);
 
   // Stubs a blank entry in tenants/<tenant>/.env for every ##NAME## placeholder this run just
   // wrote (never overwrites one already there) and warns about any still blank - the same

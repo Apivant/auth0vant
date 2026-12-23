@@ -1,4 +1,4 @@
-import type { PromptSession } from "auth0vant/packages/core/src/index.js";
+import { printStepDone, type PromptSession } from "auth0vant/packages/core/src/index.js";
 import { bootstrapTenant } from "../bootstrapTenant.js";
 import type { Auth0ManagementApiClient, EntityDefinition } from "../entityRegistry.js";
 import { runImportPreflightChecks } from "../importPreflight.js";
@@ -68,6 +68,6 @@ export async function offerToImportCreated(
       }));
     }
     const { filePath } = await importSingleFile(api, tenantDir, entity, baseFileName);
-    console.log(`Imported: ${filePath}`);
+    printStepDone(`Imported ${filePath}`);
   }
 }

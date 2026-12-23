@@ -1,7 +1,7 @@
 import { strict as assert } from "node:assert";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import type { PromptSession } from "auth0vant/packages/core/src/index.js";
+import { printStepDone, type PromptSession } from "auth0vant/packages/core/src/index.js";
 import { bootstrapTenant } from "../../bootstrapTenant.js";
 import { findEntityDefinition } from "../../entityRegistry.js";
 import {
@@ -124,7 +124,7 @@ async function createAndImportDestinationAction(
     requireWriteAccess: true,
   });
   const { filePath } = await importSingleFile(api, tenantDir, actionsEntity, actionName);
-  console.log(`Imported: ${filePath}`);
+  printStepDone(`Imported ${filePath}`);
 
   const imported = await readEntityRecord(tenantDir, actionsEntity, actionName);
   const id = imported.id;
@@ -233,7 +233,7 @@ export async function handleEventStream({
   };
 
   const filePath = await writeEntityRecord(tenantDir, entity, record, name);
-  console.log(`Created: ${filePath}`);
+  printStepDone(`Created ${filePath}`);
 
   return [{ entity, baseFileName: name }];
 }

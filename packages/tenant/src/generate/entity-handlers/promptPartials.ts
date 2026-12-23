@@ -1,6 +1,6 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import type { PromptSession } from "auth0vant/packages/core/src/index.js";
+import { printStepDone, type PromptSession } from "auth0vant/packages/core/src/index.js";
 import { findEntityDefinition, type EntityDefinition } from "../../entityRegistry.js";
 import { readEntityRecord, writeEntityRecord } from "../../localEntityFiles.js";
 import type { CreatedRecord } from "../offerToImportCreated.js";
@@ -184,6 +184,6 @@ export async function handlePromptPartial(
     { ...existing, [screen.screen]: screenRecord },
     screen.prompt
   );
-  console.log(`Updated: ${filePath}`);
+  printStepDone(`Updated: ${filePath}`);
   return [];
 }

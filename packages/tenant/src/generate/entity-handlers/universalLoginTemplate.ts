@@ -2,7 +2,7 @@ import { strict as assert } from "node:assert";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { PromptSession } from "auth0vant/packages/core/src/index.js";
+import { printStepDone, type PromptSession } from "auth0vant/packages/core/src/index.js";
 import { findEntityDefinition, type EntityDefinition } from "../../entityRegistry.js";
 import { readEntityRecord, writeEntityRecord } from "../../localEntityFiles.js";
 import type { CreatedRecord } from "../offerToImportCreated.js";
@@ -112,6 +112,6 @@ export async function handleUniversalLoginTemplate(
   const filePath = await writeEntityRecord(tenantDir, entity, {
     body: choice.readContent(),
   });
-  console.log(`Updated: ${filePath}`);
+  printStepDone(`Updated: ${filePath}`);
   return [];
 }

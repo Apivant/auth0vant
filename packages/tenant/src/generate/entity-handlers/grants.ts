@@ -1,7 +1,7 @@
 import { strict as assert } from "node:assert";
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { PromptSession } from "auth0vant/packages/core/src/index.js";
+import { printStepDone, type PromptSession } from "auth0vant/packages/core/src/index.js";
 import { buildCrossReferenceMarker } from "../../crossReferenceMarkers.js";
 import { findEntityDefinition } from "../../entityRegistry.js";
 import type { CreatedRecord } from "../offerToImportCreated.js";
@@ -169,7 +169,7 @@ export async function handleGrant(
   }
 
   writeFileSync(outputPath, JSON.stringify(output, null, 2) + "\n");
-  console.log(`\nCreated: ${outputPath}`);
+  printStepDone(`Created ${outputPath}`);
 
   const entity = findEntityDefinition("grants");
   if (!entity) throw new Error('"grants" isn\'t registered in entityRegistry.ts');
@@ -233,7 +233,7 @@ export async function resolveOrCreateGrantForClient(
           "instead of creating a new one?"
       );
       if (useExisting) {
-        console.log(`Using existing grant for: ${client.name}`);
+        printStepDone(`Using existing grant for: ${client.name}`);
         return [];
       }
     }
@@ -251,7 +251,7 @@ export async function resolveOrCreateGrantForClient(
 
   const output = { ...template, client_id: clientId, audience, scope };
   writeFileSync(outputPath, JSON.stringify(output, null, 2) + "\n");
-  console.log(`Created: ${outputPath}`);
+  printStepDone(`Created ${outputPath}`);
 
   const entity = findEntityDefinition("grants");
   if (!entity) throw new Error('"grants" isn\'t registered in entityRegistry.ts');

@@ -4,6 +4,7 @@ import { basename, join } from "node:path";
 import process from "node:process";
 import {
   loadProjectConfig,
+  printStepDone,
   type PromptSession,
 } from "auth0vant/packages/core/src/index.js";
 import { findEntityDefinition } from "../../entityRegistry.js";
@@ -112,7 +113,7 @@ export async function writeClient(
   );
 
   writeFileSync(outputPath, JSON.stringify(output, null, 2) + "\n");
-  console.log(`\nCreated: ${outputPath}`);
+  printStepDone(`Created ${outputPath}`);
 
   const entity = findEntityDefinition("clients");
   if (!entity) throw new Error('"clients" isn\'t registered in entityRegistry.ts');
@@ -216,7 +217,7 @@ export async function resolveOrCreateClient(
       ]
     );
     if (choice !== "__new__") {
-      console.log(`Using existing client: ${choice.name}`);
+      printStepDone(`Using existing client: ${choice.name}`);
       return { created: [], client: choice };
     }
   }

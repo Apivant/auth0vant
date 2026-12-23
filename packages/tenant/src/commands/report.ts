@@ -7,6 +7,7 @@ import type { Command } from "commander";
 import {
   listTenantDirectories,
   loadTenantUserSchema,
+  printStepDone,
   PromptSession,
 } from "auth0vant/packages/core/src/index.js";
 import { readClients } from "auth0vant/packages/app/src/readClients.js";
@@ -46,7 +47,7 @@ function reportsDir(): string {
 function writeReport(path: string, content: string): void {
   mkdirSync(reportsDir(), { recursive: true });
   writeFileSync(path, content, "utf-8");
-  console.log(`Report written to ${path}`);
+  printStepDone(`Report written to ${path}`);
 }
 
 // Every report ends here - print a real bordered table to the terminal (via cli-table3, rather

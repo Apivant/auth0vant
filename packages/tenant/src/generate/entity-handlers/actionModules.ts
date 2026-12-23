@@ -7,7 +7,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { basename, join } from "node:path";
-import type { PromptSession } from "auth0vant/packages/core/src/index.js";
+import { printStepDone, type PromptSession } from "auth0vant/packages/core/src/index.js";
 import { findEntityDefinition } from "../../entityRegistry.js";
 import type { CreatedRecord } from "../offerToImportCreated.js";
 
@@ -74,8 +74,8 @@ export function writeActionModule(
     writeFileSync(outputCodePath, BLANK_CODE_STUB);
   }
 
-  console.log(`Created: ${outputJsonPath}`);
-  console.log(`Created: ${outputCodePath}`);
+  printStepDone(`Created ${outputJsonPath}`);
+  printStepDone(`Created ${outputCodePath}`);
 }
 
 export async function handleActionModule(

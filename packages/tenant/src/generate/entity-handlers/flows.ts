@@ -1,7 +1,7 @@
 import { strict as assert } from "node:assert";
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
-import type { PromptSession } from "auth0vant/packages/core/src/index.js";
+import { printStepDone, type PromptSession } from "auth0vant/packages/core/src/index.js";
 import { buildCrossReferenceMarker } from "../../crossReferenceMarkers.js";
 import { findEntityDefinition } from "../../entityRegistry.js";
 import {
@@ -115,7 +115,7 @@ export async function writeFlow(
   }
 
   writeFileSync(outputPath, JSON.stringify(output, null, 2) + "\n");
-  console.log(`Created: ${outputPath}`);
+  printStepDone(`Created ${outputPath}`);
 }
 
 // The standalone "Flow" generate type - template-only, no blank path (confirmed with the user,
