@@ -27,6 +27,10 @@ import type {
   CreateConnectionParams,
   UpdateConnectionParams,
 } from "auth0vant/packages/core/src/management-api/connections/index.js";
+import type {
+  CreateRoleParams,
+  UpdateRoleParams,
+} from "auth0vant/packages/core/src/management-api/roles/index.js";
 import {
   createFlowVaultConnectionRecord,
   updateFlowVaultConnectionRecord,
@@ -60,6 +64,7 @@ import {
   listConnectionsByStrategy,
   publishEnabledClients,
 } from "./connectionsEntity.js";
+import { getRoleRecord, listRoleRecords, publishRolePermissions } from "./rolesEntity.js";
 import { resolveActionModuleReferences } from "./resolveActionModuleReferences.js";
 import { removeTenantUnwritableFlags } from "./settingsFlagsConfig.js";
 import { applyErrorPageMode } from "./errorPageUrlResolver.js";
@@ -433,6 +438,29 @@ export const ENTITY_REGISTRY: EntityDefinition[] = [
       `${sanitizeForFileName(String(record.audience))}-${sanitizeForFileName(
         String(record.client_id ?? record.default_for)
       )}`,
+  },
+  {
+    name: "roles",
+    displayName: "Roles",
+    // A role's own `permissions` is merged in from the dedicated /roles/{id}/permissions
+    // endpoint, never a plain field on the role resource itself (there isn't one - see
+    // rolesEntity.ts's own getRoleRecord). create/update below never send it either (stripped in
+    // create-role.ts/update-role.ts) - publishAfterWrite is the one place it actually gets synced
+    // to the tenant, same shape as "connections"' own enabled_clients just below.
+    list: (api) => listRoleRecords(api),
+    get: (api, id) => getRoleRecord(api, id),
+    create: (api, body) =>
+      api.roles.create(body as unknown as CreateRoleParams) as unknown as Promise<
+        Record<string, unknown>
+      >,
+    update: (api, id, body) =>
+      api.roles.update(id, body as unknown as UpdateRoleParams) as unknown as Promise<
+        Record<string, unknown>
+      >,
+    delete: (api, id) => api.roles.delete(id),
+    publishAfterWrite: (api, id, record) => publishRolePermissions(api, id, record),
+    identifierField: "id",
+    fileName: (record) => String(record.name),
   },
   {
     // Shares one underlying resource (and one management-api module,

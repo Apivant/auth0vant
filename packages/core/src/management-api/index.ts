@@ -45,6 +45,7 @@ import { createAttackProtectionPhoneProviderProtectionNamespace } from "./attack
 import { createAttackProtectionSuspiciousIpThrottlingNamespace } from "./attack-protection-suspicious-ip-throttling/index.js";
 import { createRiskAssessmentsSettingsNamespace } from "./risk-assessments-settings/index.js";
 import { createRiskAssessmentsSettingsNewDeviceNamespace } from "./risk-assessments-settings-new-device/index.js";
+import { createRolesNamespace } from "./roles/index.js";
 
 export { ManagementApiError } from "./api-client.js";
 export type {
@@ -113,5 +114,6 @@ export function createManagementApiClient(options: ManagementApiClientOptions) {
       core,
       options.scopes
     ),
+    roles: createRolesNamespace(core, options.scopes),
   };
 }

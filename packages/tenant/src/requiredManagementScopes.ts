@@ -59,6 +59,17 @@ export const ENTITY_SCOPE_FAMILIES: Record<string, ScopeFamily[]> = {
       delete: "delete:client_grants",
     },
   ],
+  // A role's permissions are read/added/removed through the same read:roles/update:roles pair as
+  // the role resource itself - no separate scope family needed (see rolesEntity.ts's own
+  // syncRolePermissions).
+  "roles": [
+    {
+      read: "read:roles",
+      create: "create:roles",
+      update: "update:roles",
+      delete: "delete:roles",
+    },
+  ],
   "event-streams": [
     {
       read: "read:event_streams",

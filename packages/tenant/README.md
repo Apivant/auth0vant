@@ -201,6 +201,24 @@ pre-push checks (`client_id`/`default_for` mutual exclusivity, `allow_all_scopes
 non-empty `scope`) aren't duplicated here either - both are shapes the API's own 400 already
 rejects clearly, surfaced via `printCliError`.
 
+`roles` is a standard collection, identified by `id`. The 13 operations
+`tools/openapi/reference/roles.md` lists span three concerns, only one of which this entity
+covers: the role resource itself (`name`/`description`/`type`/`owner_id` - standard `POST`/`GET`/
+`GET list`/`PATCH`/`DELETE`) plus its own granted permissions (`GET`/`POST`/`DELETE
+/roles/{id}/permissions`), merged onto the local record as `permissions` the same way
+`connections` merges in `enabled_clients` (see that paragraph above) - `Role` itself carries no
+permissions field at all, confirmed against the SDK's own type. `rolesEntity.ts`'s
+`syncRolePermissions` diffs against what's actually granted right now rather than trusting local
+config alone, then adds/removes exactly that diff via the two dedicated endpoints (there's no
+single "replace the whole list" call for role permissions, unlike `connections`' one-PATCH
+`enabled_clients`), returning a deduped, sorted list with no redundant re-fetch. Deliberately out of
+scope, same as this project not managing actual end users: the other two concerns the reference
+file lists - `/roles/{id}/users` (which users are assigned this role - membership data, not the
+role's own config, and a different scope family: `create:role_members`/`read:users`/
+`read:role_members` instead of `*:roles`) and `/roles/{id}/groups` (the newer Groups feature,
+likewise a different scope family: `create:group_roles`/`delete:group_roles`/`read:group_roles`).
+No `generate`/`validate` support yet.
+
 `pages` is a singleton covering Auth0's custom error page
 (https://auth0.com/docs/customize/login-pages/custom-error-pages) -
 `error_page.html`/`url`/`show_log_link`, a sub-object of the tenant settings singleton rather than

@@ -49,6 +49,7 @@ alphabetically by label - the table below gives both:
 | Phone Provider           | `phone-provider`    |
 | Phone Templates          | `phone-templates`   |
 | Risk Assessments         | `risk-assessments`  |
+| Roles                    | `roles`             |
 | Tenant Settings          | `settings`          |
 | Universal Login Template | `branding-ulp`      |
 
