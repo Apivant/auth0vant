@@ -279,10 +279,10 @@ export async function renderClientPage({
 }) {
   const tenantConfig = readTenantConfig(response.locals.tenantDataDir);
   const connections = readConnections(response.locals.tenantDataDir);
+  const allGrants = readGrants(response.locals.tenantDataDir);
+  const grants = getClientGrants(allGrants, response.locals.client!.client_id);
 
   if (response.locals.client!.app_type === "non_interactive") {
-    const allGrants = readGrants(response.locals.tenantDataDir);
-    const grants = getClientGrants(allGrants, response.locals.client!.client_id);
     const body = await renderM2MClientPage(
       response.locals.client!,
       tenantConfig,
@@ -298,7 +298,7 @@ export async function renderClientPage({
     response.locals.client!,
     tenantConfig,
     connections,
-    response.locals.grants,
+    grants,
     loginMethod,
     request.session
   );
