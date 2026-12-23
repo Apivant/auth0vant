@@ -107,15 +107,15 @@ AUTH0_LOG=debug npm run push -- --tenant <name>
 
 ### Keyword replacement
 
-List env var names under `keywordReplaceMappings` in `.deploy-config.json` to make them available as `"##VAR_NAME##"` placeholders in that tenant's config files during `import`/`watch`. Each listed var is read from `process.env` at deploy time and must be set, or the deploy fails with an error naming the missing var.
+Write `"##VAR_NAME##"` anywhere in a tenant's committed config files (including action/rule code) and it's resolved from that tenant's own `tenants/<name>/.env` at `import`/`push`/`watch` time - no mapping list or config file to declare it in first. If the named var is unset or blank in `.env`, the run stops before calling the API and names exactly which var is missing.
 
 ```json
 {
-  "keywordReplaceMappings": ["C360_BASE_URL", "C360_CLIENT_ID"]
+  "secrets": [{ "name": "C360_CLIENT_ID", "value": "##C360_CLIENT_ID##" }]
 }
 ```
 
-`TENANT_DOMAIN`, `AUTH0_TO_AUTH0_CLIENT_ID`, and `AUTH0_TO_AUTH0_CLIENT_SECRET` are always available as keyword replacements and don't need to be listed here.
+For an entity with secrets (actions/action-modules), `push`/`import` also notices a secret with no value yet and offers to scaffold a `##NAME##` placeholder for it interactively, writing a blank entry for that var into the tenant's `.env` for you to fill in.
 
 ## Philosophy
 
